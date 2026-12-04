@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.10.0"
+version: "1.10.1"
 port: 3925
 path: ""
 dependencies: []
@@ -37,4 +37,4 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/uebersicht-dot.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/plattform-seite.jpg
 releaseNotes: >-
-  New platform: IdlePay (bandwidth sharing). Sign in with email and password to see balance, today's earnings and payout progress.
+  Smoother on phones: fewer blur effects while scrolling, one-row tab bar, collapsible platform cards in settings, compact dock in the Desktop style.

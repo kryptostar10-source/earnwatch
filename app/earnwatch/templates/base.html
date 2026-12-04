@@ -48,7 +48,7 @@
 <nav class="dock" aria-label="Dock">
   {% set path = request.url.path %}
   <a class="dk {% if path == '/' %}on{% endif %}" href="/"><span class="dk-tile t-home"><svg class="dk-ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h8V3H3zM13 21h8V11h-8zM3 21h8v-6H3zM13 3v6h8V3z"/></svg></span><span class="dk-tip">Übersicht</span></a>
-  {% for p in dock %}<a class="dk" href="/p/{{ p.id }}">{% if p.icon %}<span class="dk-tile dk-img{{ " dk-small" if p.icon[0] in ("ico", "gif") else "" }}"><img src="/icon/{{ p.id }}?v={{ p.icon[1] }}" alt="" width="52" height="52" loading="lazy" decoding="async"></span>{% else %}<svg class="dk-tile" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="{{ p.color }}"/><text x="24" y="29.5" text-anchor="middle">{{ p.short }}</text></svg>{% endif %}<span class="dk-tip">{{ p.name }}</span></a>{% endfor %}
+  {% for p in dock %}<a class="dk dk-pf" href="/p/{{ p.id }}">{% if p.icon %}<span class="dk-tile dk-img{{ " dk-small" if p.icon[0] in ("ico", "gif") else "" }}"><img src="/icon/{{ p.id }}?v={{ p.icon[1] }}" alt="" width="52" height="52" loading="lazy" decoding="async"></span>{% else %}<svg class="dk-tile" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="{{ p.color }}"/><text x="24" y="29.5" text-anchor="middle">{{ p.short }}</text></svg>{% endif %}<span class="dk-tip">{{ p.name }}</span></a>{% endfor %}
   <span class="dk-sep" aria-hidden="true"></span>
   <a class="dk" href="/#auszahlungen"><span class="dk-tile t-pay"><svg class="dk-ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h20v12H2zM2 11h20M6 15h4"/></svg></span><span class="dk-tip">Auszahlungen</span></a>
   <a class="dk {% if path == '/erfolge' %}on{% endif %}" href="/erfolge"><span class="dk-tile t-star"><svg class="dk-ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></span><span class="dk-tip">Erfolge</span></a>
@@ -74,7 +74,7 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Plattformen</a>
       <a href="/#auszahlungen">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h20v12H2zM2 11h20M6 15h4"/></svg>Auszahlungen</a>
-      {% if hidden_n %}<a href="/ausgeblendet" {% if path == '/ausgeblendet' %}aria-current="page"{% endif %}>
+      {% if hidden_n %}<a class="nav-extra" href="/ausgeblendet" {% if path == '/ausgeblendet' %}aria-current="page"{% endif %}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.9 17.9A10 10 0 0 1 12 20c-7 0-10-8-10-8a18 18 0 0 1 4.1-5.9M9.9 4.2A9 9 0 0 1 12 4c7 0 10 8 10 8a18 18 0 0 1-2.2 3.2M14.1 14.1a3 3 0 1 1-4.2-4.2M2 2l20 20"/></svg>Ausgeblendet<span class="navcount">{{ hidden_n }}</span></a>{% endif %}
       <a href="/settings" {% if path == '/settings' %}aria-current="page"{% endif %}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 2.8-1.2V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.8H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Einstellungen</a>
@@ -108,6 +108,7 @@
   </nav>
   <main class="content">
     {% if side_pcs or pc_live %}<script src="/static/live-pcs.js" defer></script>{% endif %}
+    <script src="/static/mobile.js" defer></script>
     <div class="topbar" aria-hidden="true">
       <span class="tb-user"><span class="tb-av">{{ (user.username or '?')[:1]|upper }}</span>Willkommen, {{ user.username }}</span>
       <span class="tb-mid"><span class="livedot"></span>{% if status.next_in is none %}Erster Abruf läuft gleich{% elif status.next_in < 1 %}Nächster Abruf gleich{% else %}Nächster Abruf in {{ status.next_in }} Min{% endif %}{% if status.containers %} · Container {{ status.containers.up }}/{{ status.containers.total }}{% endif %}</span>

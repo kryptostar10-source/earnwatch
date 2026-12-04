@@ -1318,3 +1318,31 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .pwform{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px}
 .pwform label{display:grid;gap:4px;font-size:12px;min-width:150px}
 .pcstats{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+
+/* =====================================================================
+   Handy: flüssiger und aufgeräumter
+   ===================================================================== */
+@media (max-width:760px){
+  /* Unschärfe-Effekte kosten auf dem Handy viel Rechenzeit beim Scrollen –
+     nur Tab-Leiste, Dock und Menüleiste behalten sie, alle Karten werden fast deckend */
+  .card,.kpi,.glass,.mini,.seg,.flash,.btn,.chip,.pill,.setcard,.tile,.dgbcard,.pcstat,.folio-list,.folio-side,.folio,.dk-tip,.status{
+    -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  .card,.kpi,.mini,.setcard,.pcstat{background-color:color-mix(in srgb,var(--solid) 86%,transparent)!important}
+  /* Tab-Leiste: immer eine Reihe, egal wie viele Einträge */
+  .nav{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:1fr}
+  .nav .nav-extra{display:none}
+  /* Desktop-Stil: Dock ohne App-Kacheln, damit es ohne Wischen passt */
+  :root[data-desktop] .dock .dk-pf,:root[data-desktop] .dock .dk-sep{display:none}
+  :root[data-desktop] .dock{justify-content:space-between;overflow:visible}
+  /* Einstellungen: zugeklappte Plattform-Karten */
+  .setcard.foldable > header{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .setcard.foldable > header::after{content:"›";margin-left:auto;font-size:22px;line-height:1;opacity:.45;transition:transform .2s;transform:rotate(90deg)}
+  .setcard.folded > header::after{transform:none}
+  .setcard.folded > :not(header){display:none!important}
+  .setcard.folded{padding-top:14px;padding-bottom:14px}
+  .setcard.folded > header{margin:0}
+  /* große Zahlen nicht über den Rand */
+  .pcbig,.kpi b{overflow-wrap:anywhere}
+  /* Tippen statt Hover: keine hängenden Hover-Zustände */
+  .card:hover,.kpi:hover{transform:none}
+}
