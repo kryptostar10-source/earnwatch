@@ -184,6 +184,20 @@
   </ul>
 </section>
 {% endif %}
+{% if p.id == 'idlepay' and p.configured and p.info.available is defined %}{% set i = p.info %}
+<section class="card sm poolcard">
+  <div class="cardhead"><h2>IdlePay-Konto</h2><a class="pill" href="https://app.idlepay.io/" target="_blank" rel="noopener noreferrer">app.idlepay.io ↗</a></div>
+  <dl class="poolstats">
+    <div><dt>Verfügbar</dt><dd>{{ money(i.available) }}</dd></div>
+    <div><dt>Heute (vorläufig)</dt><dd>{{ money(i.today) }}</dd></div>
+    <div><dt>Ausgezahlt</dt><dd>{{ money(i.paid) if i.paid is not none else '–' }}</dd></div>
+  </dl>
+  {% set pct = ((p.balance or 0) / i.min_payout * 100) if i.min_payout else 0 %}
+  <div class="unmprog"><span class="muted small">Bis zur Auszahlung ({{ money(i.min_payout) }} in USDT)</span>
+    <span class="pcbar"><i class="w{{ ([pct, 100]|min / 5)|round|int * 5 }}"></i></span><b>{{ '%.0f'|format([pct, 100]|min) }} %</b></div>
+  <p class="hint">Fester Preis: 0,10 $ pro GB über einen Heim-Anschluss, 0,05 $ über Rechenzentrum/VPS. Pro öffentlicher IP verdient nur ein Gerät.</p>
+</section>
+{% endif %}
 {% if p.id == 'unmineable' and p.configured %}{% set i = p.info %}
 <section class="card sm poolcard">
   <div class="cardhead"><h2>unMineable · {{ i.coin|default('') }}</h2><a class="pill" href="https://unmineable.com/" target="_blank" rel="noopener noreferrer">unmineable.com ↗</a></div>

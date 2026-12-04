@@ -32,7 +32,7 @@ MIN_GAP = 0.7                      # höchstens ~1 Meldung pro Sekunde
 APPS = {"honeygain": ("honeygain", "Honeygain"), "jumptask": ("honeygain_jt", "JumpTask"),
         "earnapp": ("earnapp", "EarnApp"), "pawns": ("pawns", "Pawns.app"), "bitping": ("bitping", "Bitping"),
         "earnfm": ("earnfm", "Earn.fm"), "wipter": ("wipter", "Wipter"), "bytelixir": ("bytelixir", "Bytelixir"),
-        "grass": ("grass", "Grass")}
+        "grass": ("grass", "Grass"), "idlepay": ("idlepay", "IdlePay")}
 _app_hist: dict[str, dict[str, list]] = {}   # je Rechner, je App: letzte 5 Min. CPU (nur im Speicher)
 SAVE_EVERY = 60
 # Stromverbrauch: gemessen (Windows-Energiezähler) oder aus der CPU-Last geschätzt

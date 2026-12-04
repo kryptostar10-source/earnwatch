@@ -712,6 +712,55 @@ def collect_unmineable(creds: dict) -> Result:
         return Result("unmineable", None, str(e))
 
 
+# --- IdlePay (Bandbreite, fester Preis pro GB) ------------------------------
+# Login wie im Browser: Seite holt CSRF-Cookie "ipaycsrf", Login mit diesem Wert im Header,
+# danach /api/overview. Beträge kommen in Millionstel Dollar (min_payout 10000000 = 10 $).
+IDLEPAY = "https://app.idlepay.io"
+
+
+def _ip_num(v) -> float | None:
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def collect_idlepay(creds: dict) -> Result:
+    email, password = creds.get("email", "").strip(), creds.get("password", "")
+    if not email or not password:
+        return Result("idlepay", None, "Keine Zugangsdaten hinterlegt")
+    jar = http.cookiejar.CookieJar()
+    op = _opener(jar)
+    try:
+        st, _, _ = _request(op, f"{IDLEPAY}/auth/login", accept="text/html")
+        tok = next((c.value for c in jar if c.name == "ipaycsrf" and c.domain.endswith("idlepay.io")), "")
+        if st != 200 or not tok:
+            raise CollectError(f"IdlePay-Anmeldeseite nicht erreichbar (HTTP {st})")
+        st, _, _ = _request(op, f"{IDLEPAY}/api/auth/login", method="POST", headers={"X-CSRF-Token": tok},
+                            body={"email": email, "password": password})
+        if st in (400, 401, 403):
+            raise CollectError("Login abgelehnt – E-Mail/Passwort prüfen (E-Mail bei IdlePay bestätigt?)")
+        if st == 429:
+            raise CollectError("IdlePay bremst gerade (Rate-Limit) – nächster Versuch später")
+        if st not in (200, 201, 204):
+            raise CollectError(f"Login fehlgeschlagen (HTTP {st})")
+        st, raw, _ = _request(op, f"{IDLEPAY}/api/overview", headers={"X-CSRF-Token": tok})
+        if st in (401, 403):
+            raise CollectError("IdlePay hat die Sitzung abgelehnt – Zugangsdaten prüfen")
+        if st != 200:
+            raise CollectError(f"Übersicht nicht abrufbar (HTTP {st})")
+        d = _json(raw)
+        b = d.get("balance") if isinstance(d, dict) else None
+        avail, est = (_ip_num((b or {}).get("available")), _ip_num((b or {}).get("estimated"))) if isinstance(b, dict) else (None, None)
+        if avail is None or est is None:
+            raise CollectError("Unerwartete Antwort von IdlePay – hat IdlePay seine Seite geändert?")
+        paid = _ip_num(b.get("paid"))
+        minp = _ip_num(d.get("min_payout"))
+        info = {"available": avail / 1e6, "today": est / 1e6, "paid": paid / 1e6 if paid is not None else None,
+                "min_payout": minp / 1e6 if minp else 10.0,
+                "diag": sorted(str(k)[:24] for k in d.keys())[:20]}
+        return Result("idlepay", round((avail + est) / 1e6, 4), info=info)
+    except CollectError as e:
+        return Result("idlepay", None, str(e))
+
+
 # --- Pawns.app (IPRoyal) --------------------------------------------------
 PAWNS_API = "https://api.pawns.app/api/v1"
 _pawns_token_cache: dict[str, str] = {}
@@ -938,6 +987,16 @@ PLATFORMS = {
             ("Hier eintragen → Wallet-Adresse", "0x1234567890abcdef1234567890abcdef12345678"),
         ],
         "hint": "Aufbau im Miner: COIN:ADRESSE.WORKER – der Worker-Name (z. B. Gaming-PC) ist frei wählbar und erscheint hier später als eigener Miner. Bei jedem Rechner denselben Coin und dieselbe Adresse, nur einen anderen Worker-Namen. unMineable-Daten sind öffentlich – kein Passwort nötig.",
+    },
+    "idlepay": {
+        "cat": "bandwidth",
+        "name": "IdlePay", "color": "#10B981", "short": "IP", "unit": "USD", "usd": True, "on_drop": "payout",
+        "collect": collect_idlepay, "dashboard": "https://app.idlepay.io/", "min_payout": 10.0,
+        "fields": [
+            {"key": "email", "label": "E-Mail", "type": "email", "required": True},
+            {"key": "password", "label": "Passwort", "type": "password", "required": True},
+        ],
+        "hint": "Gleiche Daten wie auf app.idlepay.io. Der Kontostand zählt Verfügbares plus das, was heute schon verdient ist (wird um Mitternacht UTC gutgeschrieben).",
     },
     "pawns": {
         "cat": "bandwidth",
