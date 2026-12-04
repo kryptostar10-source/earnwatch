@@ -962,7 +962,11 @@ input[type=file].fileinput::file-selector-button{margin-right:10px;padding:7px 1
 @keyframes ew-inner-out{to{opacity:0;transform:scale(1.12);filter:blur(10px)}}
 @keyframes ew-intro-out{to{opacity:0;visibility:hidden}}
 /* danach gleiten die Karten nacheinander herein */
-.has-intro .side,.has-intro .content > *{animation:ew-rise .75s cubic-bezier(.2,.85,.25,1) both;animation-delay:2.05s}
+.has-intro .content > *{animation:ew-rise .75s cubic-bezier(.2,.85,.25,1) backwards;animation-delay:2.05s}
+/* Seitenleiste nur einblenden, nie verschieben: eine Verschiebung (transform) würde die feste
+   Tab-Leiste auf dem Handy in der Seitenleiste festhalten – sie stünde dann oben statt unten */
+.has-intro .side{animation:ew-fade .75s ease backwards;animation-delay:2.05s}
+@keyframes ew-fade{from{opacity:0}to{opacity:1}}
 .has-intro .content > :nth-child(2){animation-delay:2.12s}.has-intro .content > :nth-child(3){animation-delay:2.19s}
 .has-intro .content > :nth-child(4){animation-delay:2.26s}.has-intro .content > :nth-child(5){animation-delay:2.33s}
 .has-intro .content > :nth-child(6){animation-delay:2.4s}.has-intro .content > :nth-child(n+7){animation-delay:2.47s}
@@ -1325,7 +1329,7 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 @media (max-width:760px){
   /* Unschärfe-Effekte kosten auf dem Handy viel Rechenzeit beim Scrollen –
      nur Tab-Leiste, Dock und Menüleiste behalten sie, alle Karten werden fast deckend */
-  .card,.kpi,.glass,.mini,.seg,.flash,.btn,.chip,.pill,.setcard,.tile,.dgbcard,.pcstat,.folio-list,.folio-side,.folio,.dk-tip,.status{
+  .side,.card,.kpi,.glass,.mini,.seg,.flash,.btn,.chip,.pill,.setcard,.tile,.dgbcard,.pcstat,.folio-list,.folio-side,.folio,.dk-tip,.status{
     -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
   .card,.kpi,.mini,.setcard,.pcstat{background-color:color-mix(in srgb,var(--solid) 86%,transparent)!important}
   /* Tab-Leiste: immer eine Reihe, egal wie viele Einträge */
