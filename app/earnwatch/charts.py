@@ -545,3 +545,24 @@ def pc_spark(points: list, vmax: float | None = None, cls: str = "", width=240, 
     line = _smooth(xy)
     return Markup(f'<svg class="pcspark {escape(cls)}" viewBox="0 0 {width} {height}" preserveAspectRatio="none" aria-hidden="true">'
                   f'<path class="pa" d="{line} L{width},{height} L0,{height} Z"/><path class="pl" d="{line}"/></svg>')
+
+
+def kwh_bars(days: list, width=560, height=120) -> Markup:
+    """Balken: kWh je Tag (14 Tage), heute hervorgehoben."""
+    if not days:
+        return Markup("")
+    top = max([v for _, v in days] + [0.05])
+    n = len(days)
+    gap = 6
+    bw = (width - gap * (n - 1)) / n
+    out = [f'<svg class="kwhbars" viewBox="0 0 {width} {height + 18}" role="img" aria-label="Stromverbrauch der letzten 14 Tage">']
+    for i, (d, v) in enumerate(days):
+        h = max(2.0, v / top * (height - 4)) if v > 0 else 2.0
+        x = i * (bw + gap)
+        cls = "today" if i == n - 1 else ""
+        out.append(f'<rect class="{cls}" x="{x:.1f}" y="{height - h:.1f}" width="{bw:.1f}" height="{h:.1f}" rx="4">'
+                   f'<title>{escape(d[8:10] + "." + d[5:7] + ".")}: {v:.2f} kWh</title></rect>')
+        if i % 2 == (n - 1) % 2:
+            out.append(f'<text x="{x + bw / 2:.1f}" y="{height + 14}" text-anchor="middle">{escape(d[8:10] + "." + d[5:7] + ".")}</text>')
+    out.append("</svg>")
+    return Markup("".join(out))

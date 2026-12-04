@@ -56,6 +56,29 @@ function Get-Apps {
   ,@($sum.Values)
 }
 
+# Stromverbrauch aus den Windows-Energiezählern (ohne Admin-Rechte, nicht jeder PC hat sie).
+# "Power Meter" = ganzes Gerät, "Energy Meter" RAPL = nur Prozessor. Werte in Milliwatt.
+$script:wclass = $null; $script:wcheck = [DateTime]::MinValue
+function Get-Watt {
+  if (-not $script:wclass -and ((Get-Date) - $script:wcheck).TotalMinutes -lt 10) { return $null }
+  if (-not $script:wclass) {
+    $script:wcheck = Get-Date
+    foreach ($c in 'Win32_PerfFormattedData_Counters_PowerMeter', 'Win32_PerfFormattedData_Counters_EnergyMeter') {
+      if (Get-CimInstance $c -ErrorAction SilentlyContinue | Where-Object { [double]$_.Power -gt 0 }) { $script:wclass = $c; break }
+    }
+    if (-not $script:wclass) { return $null }
+  }
+  $all = Get-CimInstance $script:wclass -ErrorAction SilentlyContinue
+  if ($script:wclass -like '*PowerMeter') {
+    $m = $all | Where-Object { [double]$_.Power -gt 0 } | Select-Object -First 1
+    if ($m) { return @{ w = [math]::Round([double]$m.Power / 1000, 1); s = 'meter' } }
+  } else {
+    $m = $all | Where-Object { $_.Name -match 'PKG' -and [double]$_.Power -gt 0 } | Select-Object -First 1
+    if ($m) { return @{ w = [math]::Round([double]$m.Power / 1000, 1); s = 'cpu' } }
+  }
+  $null
+}
+
 $script:static = $null
 $script:staticAt = [DateTime]::MinValue
 
@@ -71,6 +94,8 @@ function Get-Report {
     tx        = [int64](($stats | Measure-Object -Property SentBytes -Sum).Sum)
     apps      = Get-Apps
   }
+  $pw = Get-Watt
+  if ($pw) { $r['watt'] = $pw.w; $r['wsrc'] = $pw.s }
   # Feste Angaben (Name, Windows, Prozessor) nur einmal pro Minute mitschicken
   if (((Get-Date) - $script:staticAt).TotalSeconds -ge 60) {
     if (-not $script:static) {

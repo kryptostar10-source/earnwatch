@@ -27,6 +27,8 @@
         set(el, "memtxt", pc.mem_txt);
         set(el, "down", pc.down);
         set(el, "up", pc.up);
+        if (pc.watt !== undefined) set(el, "watt", pc.watt);
+        if (pc.wpct !== undefined) bar(el, "wattbar", pc.wpct);
         bar(el, "cpubar", pc.cpu);
         bar(el, "membar", pc.mem);
       }

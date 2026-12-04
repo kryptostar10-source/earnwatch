@@ -93,7 +93,7 @@
         {% if pc.seen %}
         <div class="sp-row"><span>CPU</span><span class="pcbar"><i class="w{{ ((pc.cpu or 0) / 5)|round|int * 5 }}" data-k="cpubar"></i></span><b data-k="cpu">{{ '%.0f'|format(pc.cpu) ~ ' %' if pc.cpu is not none else '–' }}</b></div>
         <div class="sp-row"><span>RAM</span><span class="pcbar ram"><i class="w{{ ((pc.mem_pct or 0) / 5)|round|int * 5 }}" data-k="membar"></i></span><b data-k="mem">{{ '%.0f'|format(pc.mem_pct) ~ ' %' if pc.mem_pct is not none else '–' }}</b></div>
-        <div class="sp-net"><span>↓ <span data-k="down">{{ fmt_bits(pc.down) }}</span></span><span>↑ <span data-k="up">{{ fmt_bits(pc.up) }}</span></span></div>
+        <div class="sp-net"><span>↓ <span data-k="down">{{ fmt_bits(pc.down) }}</span></span><span>↑ <span data-k="up">{{ fmt_bits(pc.up) }}</span></span><span>⚡ <span data-k="watt">{{ fmt_watt(pc.watt) }}</span></span></div>
         {% endif %}
       </div>
       {% endfor %}

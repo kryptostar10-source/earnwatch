@@ -16,7 +16,45 @@
     <div class="card sm pcstat"><span class="muted small">Arbeitsspeicher</span><b class="pcbig" data-k="mem">{{ '%.0f'|format(pc.mem_pct) ~ ' %' if pc.mem_pct is not none else '–' }}</b><span class="pcbar ram"><i class="w{{ ((pc.mem_pct or 0) / 5)|round|int * 5 }}" data-k="membar"></i></span><span class="muted small" data-k="memtxt">{{ fmt_bytes(pc.mem_used) }} / {{ fmt_bytes(pc.mem_total) }}</span></div>
     <div class="card sm pcstat"><span class="muted small">↓ Download</span><b class="pcbig" data-k="down">{{ fmt_bits(pc.down) }}</b><span class="muted small">heute {{ fmt_bytes(pc.rx_day) }}</span></div>
     <div class="card sm pcstat"><span class="muted small">↑ Upload</span><b class="pcbig" data-k="up">{{ fmt_bits(pc.up) }}</b><span class="muted small">heute {{ fmt_bytes(pc.tx_day) }}</span></div>
+    <div class="card sm pcstat pcwatt"><span class="muted small">⚡ Strom{% if pc.wmode == 'est' %} · geschätzt{% endif %}</span><b class="pcbig" data-k="watt">{{ fmt_watt(pc.watt) }}</b><span class="pcbar watt"><i class="w{{ (((pc.watt or 0) / ([1, pw.cfg.max + pw.cfg.extra]|max) * 100) / 5)|round|int * 5 if pc.watt else 0 }}" data-k="wattbar"></i></span><span class="muted small">heute {{ '%.2f'|format(pw.kwh_today)|replace('.', ',') }} kWh · {{ money(pw.usd_today) }}</span></div>
   </div>
+
+  {% set net = earn.today - pw.usd_today %}
+  <section class="card pcpower" id="strom">
+    <div class="cardhead"><h2>Stromverbrauch</h2>
+      <span class="pill {{ 'ok' if pc.wmode == 'meter' else 'unm' if pc.wmode == 'cpu' else '' }}">{% if pc.wmode == 'meter' %}gemessen · ganzes Gerät{% elif pc.wmode == 'cpu' %}Prozessor gemessen + {{ '%g'|format(pw.cfg.extra) }} W Rest{% else %}geschätzt aus CPU-Last{% endif %}</span></div>
+    <div class="pwgrid">
+      <div class="pwchart">
+        <span class="muted small">kWh pro Tag · letzte 14 Tage</span>
+        {{ kwh_svg }}
+        {{ pc_spark(pc.watt_hist, None, 'watt') }}
+        <span class="muted small">Watt · letzte Stunden</span>
+      </div>
+      <dl class="pwfacts">
+        <div><dt>Heute</dt><dd>{{ '%.2f'|format(pw.kwh_today)|replace('.', ',') }} kWh<small>{{ money(pw.usd_today) }}</small></dd></div>
+        <div><dt>Letzte {{ pw.days30 }} Tage</dt><dd>{{ '%.1f'|format(pw.kwh_30)|replace('.', ',') }} kWh<small>{{ money(pw.usd_30) }}</small></dd></div>
+        <div><dt>Hochrechnung Monat</dt><dd>{% if pw.month_kwh is not none %}{{ '%.1f'|format(pw.month_kwh)|replace('.', ',') }} kWh<small>{{ money(pw.usd_month) }}</small>{% else %}–<small>ab morgen</small>{% endif %}</dd></div>
+        <div class="pwnet {{ 'good' if net >= 0 else 'bad' }}"><dt>Heute: Einnahmen − Strom</dt><dd>{{ money(net) }}<small>{{ money(earn.today) }} verdient · {{ money(pw.usd_today) }} Strom</small></dd></div>
+        {% set netm = earn.month - pw.usd_mon %}
+        <div class="pwnet {{ 'good' if netm >= 0 else 'bad' }}"><dt>Dieser Monat: Einnahmen − Strom</dt><dd>{{ money(netm) }}<small>{{ money(earn.month) }} verdient · {{ money(pw.usd_mon) }} Strom ({{ '%.1f'|format(pw.kwh_mon)|replace('.', ',') }} kWh)</small></dd></div>
+      </dl>
+    </div>
+    <details class="pwset">
+      <summary>Strompreis &amp; Werte für die Berechnung</summary>
+      <form method="post" action="/settings/pc_power" class="pwform">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ pc.id }}">
+        <label>Strompreis (€ pro kWh)<input name="price" inputmode="decimal" value="{{ '%g'|format(pw.price)|replace('.', ',') }}" maxlength="8"></label>
+        {% if pc.wmode == 'est' %}
+        <label>Leerlauf (Watt)<input name="idle" inputmode="decimal" value="{{ '%g'|format(pw.cfg.idle)|replace('.', ',') }}" maxlength="6"></label>
+        <label>Volllast (Watt)<input name="max" inputmode="decimal" value="{{ '%g'|format(pw.cfg.max)|replace('.', ',') }}" maxlength="6"></label>
+        {% elif pc.wmode == 'cpu' %}
+        <label>Rest ohne Prozessor (Watt)<input name="extra" inputmode="decimal" value="{{ '%g'|format(pw.cfg.extra)|replace('.', ',') }}" maxlength="6"></label>
+        {% endif %}
+        <button class="btn sm primary">Speichern</button>
+      </form>
+      <p class="hint">{% if pc.wmode == 'est' %}Dieser PC hat keinen Windows-Energiezähler. EarnWatch schätzt den Verbrauch aus der CPU-Last zwischen Leerlauf- und Volllast-Watt. Typisch für Mini-PCs: 6–10 W Leerlauf, 25–45 W Volllast. Mit einer Messsteckdose kannst du beide Werte einmal ablesen und hier eintragen.{% elif pc.wmode == 'cpu' %}Windows misst hier nur den Prozessor. Für Mainboard, RAM, SSD und Netzteil wird ein fester Zuschlag addiert.{% else %}Windows liefert den Verbrauch des ganzen Geräts direkt.{% endif %}</p>
+    </details>
+  </section>
 
   <section class="card pcapps">
     <div class="cardhead"><h2>Verdienst-Apps auf diesem PC</h2><span class="muted small">live · jede Sekunde</span></div>

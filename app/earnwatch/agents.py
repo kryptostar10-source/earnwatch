@@ -35,6 +35,59 @@ APPS = {"honeygain": ("honeygain", "Honeygain"), "jumptask": ("honeygain_jt", "J
         "grass": ("grass", "Grass")}
 _app_hist: dict[str, dict[str, list]] = {}   # je Rechner, je App: letzte 5 Min. CPU (nur im Speicher)
 SAVE_EVERY = 60
+# Stromverbrauch: gemessen (Windows-Energiezähler) oder aus der CPU-Last geschätzt
+POWER_DEF = {"idle": 7.0, "max": 35.0, "extra": 4.0}
+PRICE_DEF = 0.35                   # Euro pro kWh
+_wh_pending: dict[str, float] = {} # Wh seit der letzten Speicherung (im Speicher)
+_pcfg: dict[str, tuple[float, dict]] = {}
+
+
+def power_cfg(aid: str) -> dict:
+    """Leerlauf-/Volllast-Watt und Zuschlag je Rechner (30 s zwischengespeichert)."""
+    c = _pcfg.get(aid)
+    if c and time.time() - c[0] < 30:
+        return c[1]
+    a = next((x for x in _list() if x["id"] == aid), {})
+    cfg = {k: float(a.get(f"{k}_w", v)) for k, v in POWER_DEF.items()}
+    _pcfg[aid] = (time.time(), cfg)
+    return cfg
+
+
+def set_power(aid: str, idle, mx, extra) -> None:
+    lst = _list()
+    for a in lst:
+        if a["id"] == aid:
+            for k, v, lo, hi in (("idle", idle, 0, 500), ("max", mx, 1, 2000), ("extra", extra, 0, 200)):
+                x = _num(str(v).replace(",", "."), lo, hi)
+                if x is not None:
+                    a[f"{k}_w"] = round(x, 1)
+            if a.get("max_w", POWER_DEF["max"]) < a.get("idle_w", POWER_DEF["idle"]):
+                a["max_w"] = a.get("idle_w")
+    db.set_setting("agents", json.dumps(lst))
+    _pcfg.pop(aid, None)
+
+
+def price() -> float:
+    try:
+        v = float(db.get_setting("power_price", str(PRICE_DEF)) or PRICE_DEF)
+        return v if 0 <= v <= 5 else PRICE_DEF
+    except ValueError:
+        return PRICE_DEF
+
+
+def _watt(aid: str, d: dict, cpu) -> tuple[float | None, str, float | None]:
+    """(Watt gesamt, Art, gemessener Rohwert). Art: meter = ganzes Gerät gemessen, cpu = Prozessor gemessen
+    + Zuschlag für Rest, est = aus CPU-Last geschätzt."""
+    cfg = power_cfg(aid)
+    raw = _num(d.get("watt"), 0, 3000)
+    src = d.get("wsrc")
+    if raw is not None and src == "meter":
+        return raw, "meter", raw
+    if raw is not None and src == "cpu":
+        return raw + cfg["extra"], "cpu", raw
+    if cpu is not None:
+        return cfg["idle"] + (cfg["max"] - cfg["idle"]) * cpu / 100, "est", None
+    return None, "est", None
 
 
 def _list() -> list[dict]:
@@ -140,6 +193,10 @@ def record(aid: str, body: bytes) -> bool:
         apps[a["k"]] = {"cpu": _num(a.get("cpu"), 0, 100), "mem": _num(a.get("mem"), 0, 2**44, int),
                         "io": _num(a.get("io"), 0, 2**40, int), "n": _num(a.get("n"), 0, 999, int)}
     cur["apps"] = apps if "apps" in d else (prev or {}).get("apps", {})
+    cur["watt"], cur["wmode"], cur["wraw"] = _watt(aid, d, cur["cpu"])
+    if cur["watt"] is not None:   # Energie aufsummieren (Lücken > 30 s zählen nicht)
+        gap = tnow - prev["t"] if prev else 1.0
+        _wh_pending[aid] = _wh_pending.get(aid, 0.0) + cur["watt"] * min(max(gap, 0.0), 30.0) / 3600
     h = _app_hist.setdefault(aid, {})
     for k, v in cur["apps"].items():
         lst = h.setdefault(k, [])
@@ -151,13 +208,18 @@ def record(aid: str, body: bytes) -> bool:
     _last_save[aid] = tnow
     now = int(tnow)
     p = [now, _num(d.get("cpu"), 0, 100), _num(d.get("mem_used"), 0, 2**50, int), _num(d.get("mem_total"), 1, 2**50, int),
-         _num(d.get("rx"), 0, 2**62, int), _num(d.get("tx"), 0, 2**62, int)]
+         _num(d.get("rx"), 0, 2**62, int), _num(d.get("tx"), 0, 2**62, int),
+         None if cur["watt"] is None else round(cur["watt"], 1)]
     st = state(aid)
     pts = [x for x in st.get("pts", []) if now - x[0] <= KEEP]
     # Tagessumme Internet aus den Zählern (Neustart des PCs = Zähler fängt bei 0 an → überspringen)
     day = time.strftime("%Y-%m-%d")
     if st.get("day") != day:
         st["day"], st["rx_day"], st["tx_day"] = day, 0, 0
+    wh = st.get("wh") if isinstance(st.get("wh"), dict) else {}
+    wh[day] = round(wh.get(day, 0.0) + _wh_pending.pop(aid, 0.0), 3)
+    st["wh"] = {k: wh[k] for k in sorted(wh)[-35:]}   # Wh je Tag, 35 Tage
+    st["wmode"] = cur["wmode"]
     if pts and now - pts[-1][0] < 900:
         prev = pts[-1]
         for i, k in ((4, "rx_day"), (5, "tx_day")):
@@ -201,7 +263,7 @@ def overview() -> list[dict]:
         lv = _live.get(a["id"])
         if lv and now - lv["t"] < 10:   # Live-Werte (jede Sekunde) haben Vorrang
             online = True
-            last = [int(lv["t"]), lv["cpu"], lv["mem_used"], lv["mem_total"], lv["rx"], lv["tx"]]
+            last = [int(lv["t"]), lv["cpu"], lv["mem_used"], lv["mem_total"], lv["rx"], lv["tx"], lv.get("watt")]
             down, up = lv.get("down", down), lv.get("up", up)
         out.append({
             "id": a["id"], "name": a["name"], "online": online, "seen": st.get("seen"),
@@ -214,8 +276,53 @@ def overview() -> list[dict]:
             "cpu_hist": [(p[0], p[1]) for p in pts if p[1] is not None][-180:],
             "down_hist": [(t, d) for t, d, _ in rates][-180:],
             "info": st.get("info", {}),
+            "watt": (last[6] if last and len(last) > 6 else None) if online else None,
+            "wmode": (lv or {}).get("wmode") or st.get("wmode") or "est",
+            "watt_hist": [(p[0], p[6]) for p in pts if len(p) > 6 and p[6] is not None][-180:],
+            "wh_day": (st.get("wh") or {}).get(time.strftime("%Y-%m-%d"), 0.0) + _wh_pending.get(a["id"], 0.0),
         })
     return out
+
+
+def fmt_watt(w) -> str:
+    return "–" if w is None else (f"{w:.1f} W" if w < 10 else f"{w:.0f} W")
+
+
+def eur_to_usd(eur: float) -> float:
+    """Strompreis ist in Euro – für money() (rechnet von USD) umrechnen."""
+    try:
+        rate = float(db.get_setting("eur_rate", "0") or 0)
+    except ValueError:
+        rate = 0.0
+    return eur / (rate if 0.3 < rate < 3 else 0.92)
+
+
+def power(aid: str) -> dict:
+    """Stromverbrauch des Rechners: heute, 7/30 Tage, Hochrechnung, Kosten (Euro und für money())."""
+    st = state(aid)
+    wh = dict(st.get("wh") or {})
+    today = time.strftime("%Y-%m-%d")
+    wh[today] = wh.get(today, 0.0) + _wh_pending.get(aid, 0.0)
+    days = sorted(wh)
+    last30 = [wh[k] for k in days[-30:]]
+    pr = price()
+    k_today = wh[today] / 1000
+    k30 = sum(last30) / 1000
+    full = [wh[k] for k in days[:-1][-30:]]   # volle Tage (ohne heute) für die Hochrechnung
+    avg_day = (sum(full) / len(full) / 1000) if full else None
+    hist = []
+    for i in range(13, -1, -1):
+        dd = time.strftime("%Y-%m-%d", time.localtime(time.time() - i * 86400))
+        hist.append((dd, wh.get(dd, 0.0) / 1000))
+    ym = time.strftime("%Y-%m")
+    k_mon = sum(v for k, v in wh.items() if k.startswith(ym)) / 1000
+    return {"price": pr, "kwh_mon": k_mon, "usd_mon": eur_to_usd(k_mon * pr), "kwh_today": k_today, "eur_today": k_today * pr, "kwh_30": k30, "eur_30": k30 * pr,
+            "days30": len(last30), "avg_day": avg_day,
+            "month_kwh": avg_day * 30 if avg_day is not None else None,
+            "month_eur": avg_day * 30 * pr if avg_day is not None else None,
+            "usd_today": eur_to_usd(k_today * pr), "usd_30": eur_to_usd(k30 * pr),
+            "usd_month": eur_to_usd(avg_day * 30 * pr) if avg_day is not None else None,
+            "days": hist, "cfg": power_cfg(aid)}
 
 
 def fmt_bits(bps) -> str:
@@ -271,7 +378,7 @@ def live() -> list[dict]:
                      "cpu": None if o["cpu"] is None else round(o["cpu"], 1),
                      "mem": None if o["mem_pct"] is None else round(o["mem_pct"], 1),
                      "mem_txt": f"{fmt_bytes(o['mem_used'])} / {fmt_bytes(o['mem_total'])}",
-                     "down": fmt_bits(o["down"]), "up": fmt_bits(o["up"])})
+                     "down": fmt_bits(o["down"]), "up": fmt_bits(o["up"]), "watt": fmt_watt(o["watt"])})
     return out
 
 
@@ -290,9 +397,6 @@ def detail(aid: str) -> dict | None:
                      "cpu": v["cpu"] if v else None, "mem": v["mem"] if v else None, "io": v["io"] if v else None,
                      "hist": [(t, c) for t, c in _app_hist.get(aid, {}).get(k, []) if time.time() - t < 300]})
     apps.sort(key=lambda a: (not a["running"], -(a["cpu"] or 0)))
-    scale = max([5.0] + [a["cpu"] or 0 for a in apps])   # Balken relativ (mind. 5 %), Zahl bleibt echt
-    for a in apps:
-        a["bar"] = None if a["cpu"] is None else round(100 * a["cpu"] / scale)
     top = max([a["cpu"] or 0 for a in apps] + [5.0])   # Balken relativ zur hungrigsten App (mind. 5 %)
     for a in apps:
         a["bar"] = None if a["cpu"] is None else round(100 * a["cpu"] / top)
@@ -309,7 +413,8 @@ def live_detail(aid: str) -> dict | None:
             "cpu": None if o["cpu"] is None else round(o["cpu"], 1),
             "mem": None if o["mem_pct"] is None else round(o["mem_pct"], 1),
             "mem_txt": f"{fmt_bytes(o['mem_used'])} / {fmt_bytes(o['mem_total'])}",
-            "down": fmt_bits(o["down"]), "up": fmt_bits(o["up"]),
-            "apps": [{"k": a["k"], "running": a["running"], "cpu": None if a["cpu"] is None else round(a["cpu"], 1), "bar": a["bar"], "bar": a["bar"],
+            "down": fmt_bits(o["down"]), "up": fmt_bits(o["up"]), "watt": fmt_watt(o["watt"]),
+            "wpct": None if o["watt"] is None else round(min(100, 100 * o["watt"] / max(1.0, power_cfg(aid)["max"] + power_cfg(aid)["extra"]))),
+            "apps": [{"k": a["k"], "running": a["running"], "cpu": None if a["cpu"] is None else round(a["cpu"], 1), "bar": a["bar"],
                       "mem": fmt_bytes(a["mem"]) if a["mem"] is not None else "–",
                       "io": (fmt_bytes(a["io"]) + "/s") if a["io"] is not None else "–"} for a in o["apps"]]}

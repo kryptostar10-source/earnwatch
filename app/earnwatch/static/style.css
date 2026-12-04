@@ -1294,3 +1294,27 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .hidstats div{padding:10px;border-radius:12px;background:rgba(127,127,127,.08)}
 .hidstats dt{font-size:11px;opacity:.6}
 .hidstats dd{margin:3px 0 0;font-weight:650;font-size:14px}
+.pcbar.watt i{background:linear-gradient(90deg,#f59e0b,#ef4444)}
+.pcpower{margin-top:16px}
+.pwgrid{display:grid;grid-template-columns:1.4fr 1fr;gap:20px;align-items:start}
+@media (max-width:860px){.pwgrid{grid-template-columns:1fr}}
+.pwchart{display:grid;gap:6px}
+.kwhbars{width:100%;height:auto;display:block}
+.kwhbars rect{fill:rgba(245,158,11,.45)}
+.kwhbars rect.today{fill:#f59e0b}
+.kwhbars text{font-size:10px;fill:currentColor;opacity:.55}
+.pcspark.watt .pl{stroke:#f59e0b}
+.pcspark.watt .pa{fill:rgba(245,158,11,.14)}
+.pwfacts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0}
+.pwfacts div{padding:12px;border-radius:14px;background:rgba(127,127,127,.08)}
+.pwfacts dt{font-size:11.5px;opacity:.65}
+.pwfacts dd{margin:4px 0 0;font-weight:700;font-size:18px;display:grid}
+.pwfacts dd small{font-weight:500;font-size:12px;opacity:.7;margin-top:2px}
+.pwfacts .pwnet{grid-column:span 1}
+.pwfacts .pwnet.good dd{color:#16a34a}
+.pwfacts .pwnet.bad dd{color:#dc2626}
+.pwset{margin-top:14px}
+.pwset summary{cursor:pointer;font-size:13px;opacity:.8}
+.pwform{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px}
+.pwform label{display:grid;gap:4px;font-size:12px;min-width:150px}
+.pcstats{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}

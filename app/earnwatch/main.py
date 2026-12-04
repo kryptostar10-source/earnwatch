@@ -45,6 +45,7 @@ templates.env.globals["money"] = charts.money
 templates.env.globals["amount"] = charts.amount
 templates.env.globals["hashfmt"] = charts.hashfmt
 templates.env.globals["fmt_bits"] = agents.fmt_bits
+templates.env.globals["fmt_watt"] = agents.fmt_watt
 templates.env.globals["fmt_bytes"] = agents.fmt_bytes
 templates.env.globals["pc_spark"] = charts.pc_spark
 templates.env.globals["umbrel"] = config.UMBREL
@@ -1123,6 +1124,19 @@ async def settings_save(request: Request):
         return render(request, "agent_install.html", {"user": user, "cmd": agents.windows_install(base, aid, key),
                                                       "uninstall": agents.WINDOWS_UNINSTALL,
                                                       "pcname": form.get("name", "").strip()[:32], "base": base})
+    elif what == "pc_power":
+        aid = form.get("id", "")
+        if any(a["id"] == aid for a in agents.all_agents()):
+            agents.set_power(aid, form.get("idle", ""), form.get("max", ""), form.get("extra", ""))
+            try:
+                pr = float(str(form.get("price", "")).replace(",", "."))
+                if 0 <= pr <= 5:
+                    db.set_setting("power_price", f"{pr:.4f}")
+            except ValueError:
+                pass
+            flash(request, "Strom-Einstellungen gespeichert.")
+            return redirect(f"/pc/{aid}#strom")
+        return redirect("/settings#rechner")
     elif what == "agent_del":
         agents.delete(form.get("id", ""))
         flash(request, "Rechner entfernt – er kann nichts mehr melden.")
@@ -1429,7 +1443,11 @@ async def pc_page(request: Request):
     if not d:
         return PlainTextResponse("Nicht gefunden", status_code=404)
     icons_ok = {a["pf"]: icons.available(a["pf"]) for a in d["apps"]}
-    return render(request, "pc.html", {"user": user, "pc": d, "app_icons": icons_ok, "platforms": PLATFORMS, "pc_live": True})
+    pw = await run_in_threadpool(agents.power, d["id"])
+    t = (await run_in_threadpool(stats.compute))["totals"]
+    earn = {"today": t["today"], "month": t["month"]}
+    return render(request, "pc.html", {"user": user, "pc": d, "app_icons": icons_ok, "platforms": PLATFORMS, "pc_live": True,
+                                       "pw": pw, "earn": earn, "kwh_svg": charts.kwh_bars(pw["days"])})
 
 
 async def api_pc(request: Request):

@@ -179,6 +179,7 @@
           <div><span class="muted small">↓ Download</span><b data-k="down">{{ fmt_bits(pc.down) }}</b></div>
           <div><span class="muted small">↑ Upload</span><b data-k="up">{{ fmt_bits(pc.up) }}</b></div>
           <div><span class="muted small">Heute</span><b>↓ {{ fmt_bytes(pc.rx_day) }} · ↑ {{ fmt_bytes(pc.tx_day) }}</b></div>
+          <div><span class="muted small">⚡ Strom</span><b><span data-k="watt">{{ fmt_watt(pc.watt) }}</span> · {{ '%.2f'|format(pc.wh_day / 1000)|replace('.', ',') }} kWh</b></div>
         </div>
         {{ pc_spark(pc.down_hist, None, 'net') }}
         {% endif %}
