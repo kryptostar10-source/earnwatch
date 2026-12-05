@@ -27,6 +27,7 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Mount, Route
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 from markupsafe import Markup
@@ -47,6 +48,9 @@ templates.env.globals["amount"] = charts.amount
 templates.env.globals["hashfmt"] = charts.hashfmt
 templates.env.globals["fmt_bits"] = agents.fmt_bits
 templates.env.globals["fmt_watt"] = agents.fmt_watt
+# Versionsnummer der Dateien unter /static/: ändert sich mit jedem Update, damit Browser die neue Fassung holen
+templates.env.globals["asset_v"] = hashlib.sha256(b"".join(
+    f.read_bytes() for f in sorted((BASE / "static").glob("*.*")) if f.suffix in (".css", ".js"))).hexdigest()[:10]
 templates.env.globals["fmt_bytes"] = agents.fmt_bytes
 templates.env.globals["pc_spark"] = charts.pc_spark
 templates.env.globals["umbrel"] = config.UMBREL
@@ -134,9 +138,19 @@ class SecurityHeaders:
                     ("referrer-policy", "no-referrer"),
                     ("permissions-policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()"),
                     ("cross-origin-opener-policy", "same-origin"),
-                    ("cache-control", "no-store"),
                 ):
                     h.append((k.encode(), v.encode()))
+                # Zwischenspeicher: eigene Angabe der Antwort gewinnt (Symbole, Hintergrundfoto). Dateien unter
+                # /static/ mit Versionsnummer (?v=…) darf der Browser behalten – das spart bei jedem Seitenwechsel
+                # die große CSS-Datei, Schriften und Skripte. Alles andere (Seiten mit Daten) wird nie gespeichert.
+                if not any(k.lower() == b"cache-control" for k, _ in h):
+                    path = scope.get("path", "")
+                    if path.startswith("/static/"):
+                        cc = "public, max-age=31536000, immutable" if b"v=" in scope.get("query_string", b"") or \
+                            path.startswith("/static/fonts/") else "public, max-age=3600"
+                    else:
+                        cc = "no-store"
+                    h.append((b"cache-control", cc.encode()))
             await send(msg)
 
         await self.app(scope, _receive, _send)
@@ -1540,7 +1554,7 @@ routes = [
     Route("/api/pcs", api_pcs),
     Route("/api/pcs/{aid:str}", api_pc),
     Route("/pc/{aid:str}", pc_page),
-    Mount("/static", StaticFiles(directory=str(BASE / "static")), name="static"),
+    Mount("/static", GZipMiddleware(StaticFiles(directory=str(BASE / "static")), minimum_size=800), name="static"),
 ]
 
 async def _method_not_allowed(request: Request, exc):

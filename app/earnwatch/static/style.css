@@ -1329,9 +1329,7 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 @media (max-width:760px){
   /* Unschärfe-Effekte kosten auf dem Handy viel Rechenzeit beim Scrollen –
      nur Tab-Leiste, Dock und Menüleiste behalten sie, alle Karten werden fast deckend */
-  .side,.card,.kpi,.glass,.mini,.seg,.flash,.btn,.chip,.pill,.setcard,.tile,.dgbcard,.pcstat,.folio-list,.folio-side,.folio,.dk-tip,.status{
-    -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
-  .card,.kpi,.mini,.setcard,.pcstat{background-color:color-mix(in srgb,var(--solid) 86%,transparent)!important}
+  .side{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
   /* Tab-Leiste: immer eine Reihe, egal wie viele Einträge */
   .nav{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:1fr}
   .nav .nav-extra{display:none}
@@ -1432,3 +1430,12 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .setcard.foldable > header{flex-wrap:nowrap}
 .setcard.foldable > header h2{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .setcard.foldable > header .pill{flex:none;white-space:nowrap}
+
+/* Schneller auf allen Geräten: Unschärfe nur noch für Seitenleiste, Menüleiste und Dock (je 1×).
+   Jede weitere unscharfe Karte muss der Browser beim Scrollen neu berechnen – bei 35–75 Karten pro
+   Seite ruckelt es. Die Karten sind dafür fast deckend und lassen sich besser lesen. */
+.card,.kpi,.glass,.mini,.seg,.flash,.btn,.chip,.pill,.setcard,.tile,.dgbcard,.pcstat,.folio-list,.folio-side,.folio,.dk-tip,.status{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.card,.kpi,.mini,.setcard,.pcstat{background-color:color-mix(in srgb,var(--solid) 86%,transparent)!important}
+/* Karten außerhalb des Bildschirms erst zeichnen, wenn man hinscrollt */
+.content>section.card:not(:first-of-type),.content>.devrow,.heatcard{content-visibility:auto;contain-intrinsic-size:auto 420px}

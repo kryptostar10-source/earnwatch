@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="{{ 'light' if theme == 'light' else ('dark' if theme == 'dark' else 'dark light') }}">
 <title>{% block title %}EarnWatch{% endblock %}</title>
 <link rel="preload" href="/static/fonts/sora.woff" as="font" type="font/woff" crossorigin>
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v={{ asset_v }}">
 <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="/static/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
@@ -107,8 +107,8 @@
     </div>
   </nav>
   <main class="content">
-    {% if side_pcs or pc_live %}<script src="/static/live-pcs.js" defer></script>{% endif %}
-    <script src="/static/mobile.js" defer></script>
+    {% if side_pcs or pc_live %}<script src="/static/live-pcs.js?v={{ asset_v }}" defer></script>{% endif %}
+    <script src="/static/mobile.js?v={{ asset_v }}" defer></script>
     <div class="topbar" aria-hidden="true">
       <span class="tb-user"><span class="tb-av">{{ (user.username or '?')[:1]|upper }}</span>Willkommen, {{ user.username }}</span>
       <span class="tb-mid"><span class="livedot"></span>{% if status.next_in is none %}Erster Abruf läuft gleich{% elif status.next_in < 1 %}Nächster Abruf gleich{% else %}Nächster Abruf in {{ status.next_in }} Min{% endif %}{% if status.containers %} · Container {{ status.containers.up }}/{{ status.containers.total }}{% endif %}</span>

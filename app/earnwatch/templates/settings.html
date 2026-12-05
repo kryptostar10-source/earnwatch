@@ -2,7 +2,7 @@
 {% block title %}Einstellungen · EarnWatch{% endblock %}
 {% block content %}
 <meta name="csrf-token" content="{{ csrf }}">
-<script src="/static/passkey.js" defer></script>
+<script src="/static/passkey.js?v={{ asset_v }}" defer></script>
 <header class="pagehead">
   <div>
     <div class="date">Zugangsdaten werden verschlüsselt gespeichert und nie wieder angezeigt</div>
