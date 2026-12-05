@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.12.0"
+version: "1.12.1"
 port: 3925
 path: ""
 dependencies: []
@@ -37,4 +37,4 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/uebersicht-dot.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/plattform-seite.jpg
 releaseNotes: >-
-  Computer monitoring for Linux and Raspberry Pi (systemd agent, no extra packages). Computers in other networks can report via a custom address, e.g. Tailscale.
+  Settings: every section can be collapsed and expanded, with "expand all / collapse all". Your browser remembers what was open.

@@ -8,6 +8,7 @@
     <div class="date">Zugangsdaten werden verschlüsselt gespeichert und nie wieder angezeigt</div>
     <h1>Einstellungen</h1>
   </div>
+  <div class="foldall" hidden><button type="button" class="btn sm" data-fold="open">Alle aufklappen</button><button type="button" class="btn sm" data-fold="close">Alle zuklappen</button></div>
 </header>
 
 {% if mirror %}
@@ -29,7 +30,7 @@
   {% set gitems = platforms.items()|selectattr('1.fields')|list %}
   {% set ns = namespace(n=0) %}{% for pf, meta in gitems %}{% if (gid == '_hidden' and pf in hidden) or (gid != '_hidden' and meta.cat == gid and pf not in hidden) %}{% set ns.n = ns.n + 1 %}{% endif %}{% endfor %}
   {% if ns.n %}
-  <div class="cathead{% if gid == '_hidden' %} cathidden{% endif %}"><h3>{{ gname }}</h3><span class="muted small">{{ ns.n }}{% if gid == '_hidden' %} · laufen nicht mehr mit, Daten bleiben erhalten{% endif %}</span></div>
+  <div class="cathead{% if gid == '_hidden' %} cathidden{% endif %}" id="cat-{{ gid }}"><h3>{{ gname }}</h3><span class="muted small">{{ ns.n }}{% if gid == '_hidden' %} · laufen nicht mehr mit, Daten bleiben erhalten{% endif %}</span></div>
   <div class="grid3">
   {% for pf, meta in gitems if (gid == '_hidden' and pf in hidden) or (gid != '_hidden' and meta.cat == gid and pf not in hidden) %}
   <section class="card sm setcard{% if pf in hidden %} ishidden{% endif %}" id="{{ pf }}">
@@ -95,7 +96,7 @@
 {% endif %}
 
 <div class="grid2">
-<section class="card setcard">
+<section class="card setcard" id="allgemein">
   <header><h2>Allgemein</h2></header>
   <form method="post" action="/settings/general">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -195,7 +196,7 @@
   </form>
 </section>
 
-<section class="card setcard">
+<section class="card setcard" id="passwort">
   <header><h2>Passwort ändern</h2></header>
   <form method="post" action="/settings/password">
     <input type="hidden" name="csrf" value="{{ csrf }}">
@@ -358,7 +359,7 @@
 </section>
 
 {% if containers.services %}
-<section class="card">
+<section class="card foldcard" id="container">
   <div class="cardhead"><h2>Container</h2><span class="small muted">alle auf dem Server · geprüft {{ containers.ts|ago }}</span></div>
   <div class="tablewrap"><table>
     <thead><tr><th>Container</th><th>Zustand</th><th class="num">Neustarts</th></tr></thead>
@@ -373,7 +374,7 @@
 </section>
 {% endif %}
 
-<section class="card">
+<section class="card foldcard" id="abrufe">
   <div class="cardhead"><h2>Letzte Abrufe</h2></div>
   <div class="tablewrap">
   <table>

@@ -1,29 +1,71 @@
-// EarnWatch: kleine Hilfen fürs Handy (nur eigene Datei, kein Inline-Skript).
-// Einstellungen: Plattform-Karten zugeklappt – Tippen auf den Kopf klappt auf.
+// EarnWatch: Ein-/Ausklappen in den Einstellungen (eigene Datei, kein Inline-Skript).
+// Jeder Bereich klappt per Klick auf die Überschrift. Was offen ist, merkt sich der Browser.
+// Offen bleibt immer: der Bereich aus dem Link (#rechner …) und Bereiche mit einer Meldung.
 (function () {
   "use strict";
-  if (!window.matchMedia || !window.matchMedia("(max-width:760px)").matches) return;
-  var cards = document.querySelectorAll("section.setcard[id] > header");
-  var open = (location.hash || "").slice(1);
-  for (var i = 0; i < cards.length; i++) {
-    var head = cards[i], card = head.parentNode;
-    if (!card.querySelector("form")) continue;
-    var fold = card.id !== open && !card.querySelector(".flash");
-    card.classList.add("foldable");
-    card.classList.toggle("folded", fold);
-    head.setAttribute("role", "button");
-    head.setAttribute("tabindex", "0");
-    head.setAttribute("aria-expanded", fold ? "false" : "true");
-    var toggle = (function (c, h) {
-      return function (e) {
-        if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
-        if (e.target.closest("a,button,input")) return;
-        e.preventDefault();
-        var f = c.classList.toggle("folded");
-        h.setAttribute("aria-expanded", f ? "false" : "true");
-      };
-    })(card, head);
-    head.addEventListener("click", toggle);
-    head.addEventListener("keydown", toggle);
+  var KEY = "ew_settings_open";
+  var heads = [];
+  document.querySelectorAll("section.setcard[id] > header, section.foldcard[id] > .cardhead").forEach(function (h) {
+    heads.push({ head: h, box: h.parentNode, id: h.parentNode.id, kind: "card" });
+  });
+  document.querySelectorAll(".cathead[id]").forEach(function (h) {
+    var grid = h.nextElementSibling;
+    if (grid && grid.classList.contains("grid3")) heads.push({ head: h, box: grid, id: h.id, kind: "cat", label: h });
+  });
+  if (!heads.length) return;
+  var saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { saved = null; }
+  var open = {};
+  (Array.isArray(saved) ? saved : []).forEach(function (id) { open[id] = true; });
+  var hash = decodeURIComponent((location.hash || "").slice(1));
+
+  function store() {
+    var ids = heads.filter(function (x) { return !x.folded; }).map(function (x) { return x.id; });
+    try { localStorage.setItem(KEY, JSON.stringify(ids)); } catch (e) { /* privates Fenster */ }
   }
+  function set(x, folded) {
+    x.folded = folded;
+    if (x.kind === "card") x.box.classList.toggle("folded", folded);
+    else { x.box.hidden = folded; x.head.classList.toggle("folded", folded); }
+    x.head.setAttribute("aria-expanded", folded ? "false" : "true");
+  }
+  heads.forEach(function (x) {
+    var important = x.box.querySelector && x.box.querySelector(".flash");
+    var inside = hash && (x.id === hash || (x.kind === "cat" && x.box.querySelector("#" + CSS.escape(hash))));
+    x.head.classList.add("foldhead");
+    if (x.kind === "card") x.box.classList.add("foldable");
+    x.head.setAttribute("role", "button");
+    x.head.setAttribute("tabindex", "0");
+    set(x, !(open[x.id] || important || inside));
+    function toggle(e) {
+      if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
+      if (e.target.closest("a,button,input,select,textarea,label")) return;
+      e.preventDefault();
+      set(x, !x.folded);
+      store();
+    }
+    x.head.addEventListener("click", toggle);
+    x.head.addEventListener("keydown", toggle);
+  });
+  var bar = document.querySelector(".foldall");
+  if (bar) {
+    bar.hidden = false;
+    bar.addEventListener("click", function (e) {
+      var b = e.target.closest("[data-fold]");
+      if (!b) return;
+      heads.forEach(function (x) { set(x, b.getAttribute("data-fold") === "close"); });
+      store();
+    });
+  }
+  function reveal(id, scroll) {
+    if (!id) return;
+    var t = document.getElementById(id);
+    if (!t) return;
+    heads.forEach(function (x) {
+      if (x.id === id || (x.kind === "cat" && x.box.contains(t))) set(x, false);
+    });
+    if (scroll) setTimeout(function () { t.scrollIntoView({ block: "start" }); }, 30);
+  }
+  reveal(hash, true);
+  window.addEventListener("hashchange", function () { reveal(decodeURIComponent(location.hash.slice(1)), true); });
 })();

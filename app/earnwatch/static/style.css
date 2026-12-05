@@ -1338,13 +1338,6 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
   /* Desktop-Stil: Dock ohne App-Kacheln, damit es ohne Wischen passt */
   :root[data-desktop] .dock .dk-pf,:root[data-desktop] .dock .dk-sep{display:none}
   :root[data-desktop] .dock{justify-content:space-between;overflow:visible}
-  /* Einstellungen: zugeklappte Plattform-Karten */
-  .setcard.foldable > header{cursor:pointer;-webkit-tap-highlight-color:transparent}
-  .setcard.foldable > header::after{content:"›";margin-left:auto;font-size:22px;line-height:1;opacity:.45;transition:transform .2s;transform:rotate(90deg)}
-  .setcard.folded > header::after{transform:none}
-  .setcard.folded > :not(header){display:none!important}
-  .setcard.folded{padding-top:14px;padding-bottom:14px}
-  .setcard.folded > header{margin:0}
   /* große Zahlen nicht über den Rand */
   .pcbig,.kpi b{overflow-wrap:anywhere}
   /* Tippen statt Hover: keine hängenden Hover-Zustände */
@@ -1416,3 +1409,26 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 @media (max-width:760px){.agentform{grid-template-columns:1fr}}
 .netinfo{margin-top:16px;padding:14px 16px;border-radius:14px;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2)}
 .netinfo p{margin:6px 0 0}
+
+/* Einstellungen: alle Bereiche ein- und ausklappbar */
+.foldall{display:flex;gap:8px;align-self:end}
+.foldall[hidden]{display:none}
+.foldhead{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.foldhead::after{content:"";flex:none;width:9px;height:9px;margin-left:12px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;
+  opacity:.45;transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s ease}
+.foldhead[aria-expanded=false]::after{transform:rotate(-45deg)}
+.foldhead:hover::after{opacity:.8}
+.foldhead:focus-visible{outline:2px solid #3b82f6;outline-offset:4px;border-radius:8px}
+.setcard.foldable > header,.foldcard > .cardhead{display:flex;align-items:center;gap:10px}
+.setcard.foldable > header > .pill,.setcard.foldable > header > .muted,.foldcard > .cardhead > .small{margin-left:auto}
+.setcard.foldable > header > h2,.foldcard > .cardhead > h2{margin:0}
+.setcard.folded > :not(header),.foldcard.folded > :not(.cardhead){display:none!important}
+.setcard.folded,.foldcard.folded{padding-top:16px;padding-bottom:16px}
+.setcard.folded > header,.foldcard.folded > .cardhead{margin:0}
+.cathead.foldhead{border-radius:10px}
+.cathead.foldhead::after{margin-left:auto}
+@media (max-width:760px){.foldall{width:100%}.foldall .btn{flex:1}}
+.grid3>.setcard.foldable,.grid2>.setcard.foldable,.grid3>.foldcard,.grid2>.foldcard{align-self:start}
+.setcard.foldable > header{flex-wrap:nowrap}
+.setcard.foldable > header h2{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.setcard.foldable > header .pill{flex:none;white-space:nowrap}
