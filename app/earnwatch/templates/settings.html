@@ -223,15 +223,23 @@
 
 <section class="card setcard" id="rechner">
   <header><h2>Rechner überwachen</h2><span class="muted small">CPU · Arbeitsspeicher · Internet</span></header>
-  <p class="muted small">Ein kleines Programm auf deinem Windows-PC meldet jede Minute die Auslastung. Jeder Rechner bekommt einen eigenen Schlüssel; die Meldungen sind damit unterschrieben.</p>
+  <p class="muted small">Ein kleines Programm auf dem Rechner meldet jede Sekunde die Auslastung – für Windows, Linux und Raspberry Pi. Jeder Rechner bekommt einen eigenen Schlüssel; die Meldungen sind damit unterschrieben.</p>
   {% if pcs %}<ul class="facts">{% for pc in pcs %}
-    <li><span><a href="/pc/{{ pc.id }}">{{ pc.name }} ›</a> <span class="muted small">seit {{ pc.created|dtfmt }}</span></span>
+    <li><span><a href="/pc/{{ pc.id }}">{{ pc.name }} ›</a> <span class="muted small">{{ {'linux': 'Linux', 'pi': 'Raspberry Pi'}.get(pc.os, 'Windows') }} · seit {{ pc.created|dtfmt }}</span></span>
       <form method="post" action="/settings/agent_del" class="inlineform"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ pc.id }}"><button class="btn danger sm">Entfernen</button></form></li>
   {% endfor %}</ul>{% endif %}
-  <form method="post" action="/settings/agent_add" class="row">
+  <form method="post" action="/settings/agent_add" class="agentform">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>Name des Rechners<input name="name" required maxlength="32" placeholder="z. B. Gaming-PC" pattern="[\w .\-äöüÄÖÜß]{1,32}"></label>
-    <button class="btn primary sm">Windows-PC hinzufügen</button>
+    <fieldset class="osseg"><legend>System</legend>
+      <label><input type="radio" name="os" value="windows" checked><span>🪟 Windows</span></label>
+      <label><input type="radio" name="os" value="linux"><span>🐧 Linux</span></label>
+      <label><input type="radio" name="os" value="pi"><span>🍓 Raspberry Pi</span></label>
+    </fieldset>
+    <label class="wide">Adresse von EarnWatch für diesen Rechner <span class="muted small">(nur nötig, wenn er in einem anderen Netz steht)</span>
+      <input name="base" inputmode="url" maxlength="220" spellcheck="false" autocomplete="off" placeholder="leer lassen = {{ request.base_url|string|trim('/') }}"></label>
+    <p class="hint wide">Steht der Rechner woanders (bei Freunden, im Büro, Server im Rechenzentrum), braucht er eine Adresse, unter der er EarnWatch erreicht. Am einfachsten und sichersten mit <b>Tailscale</b> auf beiden Geräten: dann die Tailscale-Adresse deines Proxmox-Servers eintragen, z. B. <span class="mono">http://100.101.102.103:8080</span>. EarnWatch muss dafür nicht ins offene Internet.</p>
+    <button class="btn primary sm">Rechner hinzufügen</button>
   </form>
 </section>
 

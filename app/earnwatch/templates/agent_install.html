@@ -1,9 +1,23 @@
 {% extends "base.html" %}
 {% block title %}Rechner hinzufügen · EarnWatch{% endblock %}
 {% block content %}
-<header class="pagehead"><div><div class="date"><a href="/settings#rechner">‹ Einstellungen</a></div><h1>„{{ pcname }}“ verbinden</h1></div></header>
+<header class="pagehead"><div><div class="date"><a href="/settings#rechner">‹ Einstellungen</a></div><h1>„{{ pcname }}“ verbinden</h1></div><span class="pill">{{ os_name }}</span></header>
 <section class="card setcard">
   <div class="flash warn">Dieser Befehl wird <b>nur jetzt</b> angezeigt – er enthält den geheimen Schlüssel dieses Rechners. Nicht weitergeben.</div>
+  {% if os_kind in ('linux', 'pi') %}
+  <ol class="howto big">
+    <li>Am {{ 'Raspberry Pi' if os_kind == 'pi' else 'Linux-Rechner' }} ein <b>Terminal</b> öffnen{% if os_kind == 'pi' %} (oder per SSH verbinden: <span class="mono">ssh pi@raspberrypi.local</span>){% endif %}.</li>
+    <li>Den ganzen Block unten kopieren (ins Feld klicken, <b>Strg + A</b>, <b>Strg + C</b>), ins Terminal einfügen (<b>Strg + Umschalt + V</b>) und <b>Enter</b>. Einmal das eigene Passwort für <span class="mono">sudo</span> eingeben.</li>
+    <li>Es erscheint „EarnWatch-Agent laeuft …“. Nach wenigen Sekunden zeigt EarnWatch den Rechner an.</li>
+  </ol>
+  <label>Befehl fürs Terminal<textarea class="code" readonly rows="14" spellcheck="false">{{ cmd }}</textarea></label>
+  <p class="hint">Der Agent läuft als eigener Systembenutzer ohne besondere Rechte, startet automatisch mit dem Rechner und braucht nur <span class="mono">python3</span> und <span class="mono">systemd</span> – beides ist bei Raspberry Pi OS, Debian, Ubuntu und Fedora dabei. Er meldet an <b class="mono">{{ base }}</b>; der Rechner muss diese Adresse erreichen.</p>
+  <details class="small"><summary>Läuft er? / Später wieder entfernen</summary>
+    <p class="muted">Status ansehen: <span class="mono">systemctl status earnwatch-agent</span> · Meldungen: <span class="mono">journalctl -u earnwatch-agent -n 30</span></p>
+    <p class="muted">Entfernen: in EarnWatch unter Einstellungen → Rechner auf „Entfernen“ klicken und im Terminal:</p>
+    <textarea class="code" readonly rows="3" spellcheck="false">{{ uninstall }}</textarea>
+  </details>
+  {% else %}
   <ol class="howto big">
     <li>Am Windows-PC: <b>Start</b> → „PowerShell“ eintippen → <b>Windows PowerShell</b> öffnen (keine Admin-Rechte nötig).</li>
     <li>Den ganzen Block unten markieren (in das Feld klicken, <b>Strg + A</b>, <b>Strg + C</b>), in PowerShell mit Rechtsklick einfügen, <b>Enter</b>.</li>
@@ -15,5 +29,10 @@
     <p class="muted">In EarnWatch unter Einstellungen → Rechner auf „Entfernen“ klicken und am PC in PowerShell:</p>
     <textarea class="code" readonly rows="3" spellcheck="false">{{ uninstall }}</textarea>
   </details>
+  {% endif %}
+  <div class="netinfo">
+    <b>Steht der Rechner in einem anderen Netz?</b>
+    <p class="muted small">Der Rechner schickt seine Werte zu EarnWatch – nicht umgekehrt. Er muss also nur die Adresse oben erreichen. Am besten Tailscale auf dem Rechner und auf dem Proxmox-Server installieren und beim Hinzufügen die Tailscale-Adresse eintragen. Dann laufen die Meldungen verschlüsselt durch Tailscale, und EarnWatch bleibt aus dem Internet unerreichbar.</p>
+  </div>
 </section>
 {% endblock %}

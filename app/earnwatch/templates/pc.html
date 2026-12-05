@@ -32,7 +32,7 @@
       </div>
       <dl class="pwfacts">
         <div><dt>Heute</dt><dd>{{ '%.2f'|format(pw.kwh_today)|replace('.', ',') }} kWh<small>{{ money(pw.usd_today) }}</small></dd></div>
-        <div><dt>Letzte {{ pw.days30 }} Tage</dt><dd>{{ '%.1f'|format(pw.kwh_30)|replace('.', ',') }} kWh<small>{{ money(pw.usd_30) }}</small></dd></div>
+        <div><dt>{% if pw.days30 == 1 %}Seit dem Start{% else %}Letzte {{ pw.days30 }} Tage{% endif %}</dt><dd>{{ '%.1f'|format(pw.kwh_30)|replace('.', ',') }} kWh<small>{{ money(pw.usd_30) }}</small></dd></div>
         <div><dt>Hochrechnung Monat</dt><dd>{% if pw.month_kwh is not none %}{{ '%.1f'|format(pw.month_kwh)|replace('.', ',') }} kWh<small>{{ money(pw.usd_month) }}</small>{% else %}–<small>ab morgen</small>{% endif %}</dd></div>
         <div class="pwnet {{ 'good' if net >= 0 else 'bad' }}"><dt>Heute: Einnahmen − Strom</dt><dd>{{ money(net) }}<small>{{ money(earn.today) }} verdient · {{ money(pw.usd_today) }} Strom</small></dd></div>
         {% set netm = earn.month - pw.usd_mon %}
@@ -75,7 +75,8 @@
       </div>
       {% endfor %}
     </div>
-    <p class="hint">* Datendurchsatz der App (lesen + schreiben). Windows zeigt den Internetverkehr einzelner Programme nur mit Admin-Rechten – bei Honeygain &amp; Co. ist dieser Wert aber fast reiner Netzwerkverkehr. CPU in % der gesamten Rechenleistung.</p>
+    {% if 'Windows' in (pc.info.os or 'Windows') %}<p class="hint">* Datendurchsatz der App (lesen + schreiben). Windows zeigt den Internetverkehr einzelner Programme nur mit Admin-Rechten – bei Honeygain &amp; Co. ist dieser Wert aber fast reiner Netzwerkverkehr. CPU in % der gesamten Rechenleistung.</p>
+    {% else %}<p class="hint">Auf Linux und dem Raspberry Pi erkennt der Agent die Apps auch in Docker-Containern und zeigt CPU (in % der gesamten Rechenleistung) und Arbeitsspeicher. Den Datenverkehr einzelner Apps kann er ohne Root-Rechte nicht lesen – der Gesamtverkehr steht oben bei Download/Upload.</p>{% endif %}
   </section>
 </section>
 {% endblock %}

@@ -1403,3 +1403,16 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .mdot.on{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18)}
 @media (max-width:760px){.mrow{grid-template-columns:32px minmax(0,1fr) auto}.mrow .mhash{display:none}.mrow .badge{width:32px;height:32px}}
 .devrow{grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
+.agentform{display:grid;grid-template-columns:1fr auto;gap:12px 16px;align-items:end;margin-top:12px}
+.agentform .wide,.agentform .hint{grid-column:1/-1;margin:0}
+.agentform>button{grid-column:1/-1;justify-self:start}
+.osseg{border:0;padding:0;margin:0;display:flex;gap:6px;flex-wrap:wrap}
+.osseg legend{font-size:12px;opacity:.75;margin-bottom:6px;padding:0}
+.osseg label{position:relative;cursor:pointer}
+.osseg input{position:absolute;opacity:0;pointer-events:none}
+.osseg span{display:inline-block;padding:8px 14px;border-radius:999px;border:1px solid rgba(127,127,127,.25);font-size:13.5px;font-weight:600;transition:background .15s}
+.osseg input:checked+span{background:var(--text,#111);color:var(--bg,#fff);border-color:transparent}
+.osseg input:focus-visible+span{outline:2px solid #3b82f6;outline-offset:2px}
+@media (max-width:760px){.agentform{grid-template-columns:1fr}}
+.netinfo{margin-top:16px;padding:14px 16px;border-radius:14px;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.2)}
+.netinfo p{margin:6px 0 0}

@@ -5,6 +5,7 @@ import asyncio
 import contextlib
 import hashlib
 import hmac
+import re
 import secrets
 import csv
 import datetime as dt
@@ -1113,16 +1114,22 @@ async def settings_save(request: Request):
             flash(request, f"{meta['name']}: Zugang verschlüsselt gespeichert.")
     elif what == "agent_add":
         try:
-            aid, key = agents.create(form.get("name", ""))
+            os_kind = form.get("os", "windows")
+            base_in = str(form.get("base", "")).strip().rstrip("/")
+            if base_in and not re.fullmatch(r"https?://[A-Za-z0-9.\-]{1,200}(:\d{1,5})?|https?://\[[0-9A-Fa-f:]{2,45}\](:\d{1,5})?", base_in):
+                raise ValueError("Adresse bitte so angeben: http://100.64.1.5:8080 oder https://earnwatch.example.de")
+            aid, key = agents.create(form.get("name", ""), os_kind)
         except ValueError as e:
             flash(request, str(e), "err")
             return redirect("/settings#rechner")
         proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
         host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
-        base = f"{'https' if proto == 'https' else 'http'}://{host}"
+        base = base_in or f"{'https' if proto == 'https' else 'http'}://{host}"
         notify.send("security", "🖥️ Rechner hinzugefügt", f"{user['username']} hat einen Rechner-Agenten angelegt.", priority=2, tags=["computer"])
-        return render(request, "agent_install.html", {"user": user, "cmd": agents.windows_install(base, aid, key),
-                                                      "uninstall": agents.WINDOWS_UNINSTALL,
+        linux = os_kind in ("linux", "pi")
+        return render(request, "agent_install.html", {"user": user, "os_kind": os_kind, "os_name": agents.OS_CHOICES.get(os_kind, "Windows"),
+                                                      "cmd": agents.linux_install(base, aid, key) if linux else agents.windows_install(base, aid, key),
+                                                      "uninstall": agents.LINUX_UNINSTALL if linux else agents.WINDOWS_UNINSTALL,
                                                       "pcname": form.get("name", "").strip()[:32], "base": base})
     elif what == "pc_power":
         aid = form.get("id", "")

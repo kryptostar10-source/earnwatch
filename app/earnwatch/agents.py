@@ -102,7 +102,10 @@ def all_agents() -> list[dict]:
     return _list()
 
 
-def create(name: str) -> tuple[str, str]:
+OS_CHOICES = {"windows": "Windows", "linux": "Linux", "pi": "Raspberry Pi"}
+
+
+def create(name: str, os_kind: str = "windows") -> tuple[str, str]:
     name = name.strip()
     if not NAME_RE.match(name):
         raise ValueError("Name: 1–32 Zeichen, nur Buchstaben, Zahlen, Leerzeichen, Punkt, Minus.")
@@ -111,7 +114,8 @@ def create(name: str) -> tuple[str, str]:
         raise ValueError("Höchstens 20 Rechner.")
     aid, key = secrets.token_hex(6), secrets.token_hex(32)
     db.save_credentials(f"_agent_{aid}", {"k": key})
-    lst.append({"id": aid, "name": name, "created": int(time.time())})
+    lst.append({"id": aid, "name": name, "created": int(time.time()),
+                "os": os_kind if os_kind in OS_CHOICES else "windows"})
     db.set_setting("agents", json.dumps(lst))
     return aid, key
 
@@ -227,6 +231,11 @@ def record(aid: str, body: bytes) -> bool:
                 st[k] = st.get(k, 0) + p[i] - prev[i]
     pts.append(p)
     st["pts"] = pts[-400:]
+    wdef = d.get("wdef")   # Vorschlag des Agenten (z. B. Raspberry Pi), nur solange nichts eingestellt ist
+    if isinstance(wdef, list) and len(wdef) == 2 and _num(wdef[0], 0, 50) is not None and _num(wdef[1], 0.5, 100) is not None:
+        a = next((x for x in _list() if x["id"] == aid), None)
+        if a is not None and "idle_w" not in a:
+            set_power(aid, wdef[0], wdef[1], POWER_DEF["extra"])
     if d.get("host") or not st.get("info"):
         st["info"] = {"host": _txt(d.get("host"), 40), "os": _txt(d.get("os"), 60), "cpu_name": _txt(d.get("cpu_name"), 60),
                       "cores": _num(d.get("cores"), 1, 1024, int), "uptime": _num(d.get("uptime"), 0, 10**9, int)}
@@ -361,6 +370,40 @@ def windows_install(base_url: str, aid: str, key: str) -> str:
         'Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$d\\agent.ps1`""\n'
         'Write-Host "EarnWatch-Agent laeuft und startet ab jetzt mit Windows." -ForegroundColor Green\n'
     )
+
+
+_TPL_LINUX = _TPL.with_name("linux.py")
+
+
+def linux_install(base_url: str, aid: str, key: str) -> str:
+    """Ein Block fürs Terminal (Linux, Raspberry Pi): eigener Systembenutzer ohne Rechte, systemd-Dienst,
+    Schlüssel nur für diesen Benutzer lesbar. Braucht python3 und systemd (auf Raspberry Pi OS, Debian,
+    Ubuntu, Fedora usw. vorhanden)."""
+    script = _TPL_LINUX.read_text(encoding="utf-8")
+    unit = (
+        "[Unit]\nDescription=EarnWatch-Agent\nAfter=network-online.target\nWants=network-online.target\n\n"
+        "[Service]\nUser=earnwatch-agent\nExecStart=/usr/bin/python3 -I /opt/earnwatch-agent/agent.py\n"
+        "Restart=always\nRestartSec=10\nNice=10\nNoNewPrivileges=yes\nProtectSystem=strict\nProtectHome=yes\n"
+        "PrivateTmp=yes\nPrivateDevices=yes\nProtectKernelTunables=yes\nProtectControlGroups=yes\n"
+        "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\nCapabilityBoundingSet=\nMemoryMax=64M\n\n"
+        "[Install]\nWantedBy=multi-user.target\n"
+    )
+    return (
+        "sudo useradd --system --no-create-home --shell /usr/sbin/nologin earnwatch-agent 2>/dev/null; "
+        "sudo mkdir -p /opt/earnwatch-agent\n"
+        "sudo tee /opt/earnwatch-agent/agent.py >/dev/null <<'EWAGENT'\n" + script.rstrip("\n") + "\nEWAGENT\n"
+        f"printf '%s\\n' '{base_url}' '{aid}' '{key}' | sudo tee /etc/earnwatch-agent.conf >/dev/null\n"
+        "sudo chown root:earnwatch-agent /etc/earnwatch-agent.conf && sudo chmod 640 /etc/earnwatch-agent.conf\n"
+        "printf '" + unit.replace("%", "%%") + "' | sudo tee /etc/systemd/system/earnwatch-agent.service >/dev/null\n"
+        "sudo systemctl daemon-reload && sudo systemctl enable --now earnwatch-agent && "
+        "echo 'EarnWatch-Agent laeuft und startet ab jetzt automatisch.'\n"
+    )
+
+
+LINUX_UNINSTALL = (
+    "sudo systemctl disable --now earnwatch-agent; sudo rm -f /etc/systemd/system/earnwatch-agent.service "
+    "/etc/earnwatch-agent.conf; sudo rm -rf /opt/earnwatch-agent; sudo userdel earnwatch-agent; sudo systemctl daemon-reload"
+)
 
 
 WINDOWS_UNINSTALL = (
