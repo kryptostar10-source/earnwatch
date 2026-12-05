@@ -151,9 +151,63 @@
     {% if d.has_data %}<div class="chartwrap end barwrap">{{ bar_svg }}</div>
     <div class="chartwrap end linewrap">{{ line_svg }}</div>{% else %}<p class="muted">Noch keine Daten – nach den ersten Abrufen erscheint hier das Diagramm.</p>{% endif %}
     <ul class="legend">{% for p in active if p.fac is not none %}<li><a href="/p/{{ p.id }}"><span class="dot" data-pf="{{ p.id }}"></span>{{ p.name }}</a></li>{% endfor %}</ul>
+    {% set cs = d.chart_sum %}{% set unit = {'day':'Tag','week':'Woche','month':'Monat','year':'Jahr'}[view] %}
+    {% if d.has_data and cs.n %}
+    <div class="chartsum">
+      {% if cs.by_pf %}
+      <div class="cs-share">
+        <span class="small muted">Woher es kommt · im Diagramm-Zeitraum</span>
+        {% set top = cs.by_pf[0][2] %}
+        {% for pf, name, v, pct in cs.by_pf %}
+        <a class="cs-row" href="/p/{{ pf }}"><span class="dot" data-pf="{{ pf }}"></span><span class="cs-name">{{ name }}</span>
+          <span class="cs-bar"><i class="w{{ ((v / top * 100) / 5)|round|int * 5 }}" data-pf="{{ pf }}"></i></span>
+          <b>{{ money(v) }}</b><span class="muted small cs-pct">{{ '%.0f'|format(pct) }} %</span></a>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <dl class="cs-kpis">
+        <div><dt>Bester {{ unit }}</dt><dd>{{ money(cs.best[1]) if cs.best else '–' }}<small>{{ cs.best[0] if cs.best else '' }}</small></dd></div>
+        <div><dt>Ø pro {{ unit }}</dt><dd>{{ money(cs.avg) }}<small>im Diagramm</small></dd></div>
+        <div><dt>Mit Einnahmen</dt><dd>{{ cs.active }} / {{ cs.n }}<small>{{ {'day':'Tage','week':'Wochen','month':'Monate','year':'Jahre'}[view] }}</small></dd></div>
+        <div><dt>Summe</dt><dd>{{ money(cs.total) }}<small>alle Balken</small></dd></div>
+      </dl>
+    </div>
+    {% endif %}
   </div>
 
   <div class="aside">
+    <a class="card sm achcard" href="/erfolge">
+      <div class="cardhead"><h2>Erfolge</h2><span class="pill ok">{{ ach.count }} / {{ ach.total }}</span></div>
+      <div class="achrow">
+        {% for a in ach.done[:4] %}<span class="achmini got" title="{{ a.title }}">{{ a.icon }}</span>{% endfor %}
+        {% for a in ach.next[:(6 - ach.done[:4]|length)] %}<span class="achmini" title="{{ a.title }} – {{ a.val }} von {{ a.goal }}">{{ a.icon }}</span>{% endfor %}
+      </div>
+      {% if ach.next %}{% set n = ach.next[0] %}
+      <div class="achnext"><span>Als Nächstes: <b>{{ n.icon }} {{ n.title }}</b></span><progress max="1" value="{{ n.progress }}" aria-label="Fortschritt"></progress><small>{{ n.val }} von {{ n.goal }}</small></div>
+      {% endif %}
+    </a>
+
+    <div class="card sm">
+      <div class="cardhead"><h2>Letzte Aktivität</h2></div>
+      {% if d.feed %}
+      <ul class="feed">
+        {% for f in d.feed %}
+        <li>
+          <span class="ico"><span class="dot" data-pf="{{ f.pf }}"></span></span>
+          <span class="txt"><b>{{ f.name }}{% if f.kind == 'payout' %} · Auszahlung{% elif f.kind == 'error' %} · {{ f.text }}{% endif %}</b><span>{{ f.ts|ago }}</span></span>
+          {% if f.kind == 'earn' %}<span class="amt plus">+{{ amount(f.amount, f.unit) }}</span>
+          {% elif f.kind == 'payout' %}<span class="amt out">−{{ amount(f.amount, f.unit) }}</span>
+          {% else %}<span class="amt bad">Fehler</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}<p class="muted small">Noch nichts passiert.</p>{% endif %}
+    </div>
+  </div>
+</section>
+
+{% if (duino and duino.configured) or pcs or unm or dgb %}
+<section class="devrow">
     {% if duino and duino.configured %}
     <div class="card sm">
       <div class="cardhead">
@@ -203,35 +257,8 @@
     </a>
     {% endif %}
 
-    <a class="card sm achcard" href="/erfolge">
-      <div class="cardhead"><h2>Erfolge</h2><span class="pill ok">{{ ach.count }} / {{ ach.total }}</span></div>
-      <div class="achrow">
-        {% for a in ach.done[:4] %}<span class="achmini got" title="{{ a.title }}">{{ a.icon }}</span>{% endfor %}
-        {% for a in ach.next[:(6 - ach.done[:4]|length)] %}<span class="achmini" title="{{ a.title }} – {{ a.val }} von {{ a.goal }}">{{ a.icon }}</span>{% endfor %}
-      </div>
-      {% if ach.next %}{% set n = ach.next[0] %}
-      <div class="achnext"><span>Als Nächstes: <b>{{ n.icon }} {{ n.title }}</b></span><progress max="1" value="{{ n.progress }}" aria-label="Fortschritt"></progress><small>{{ n.val }} von {{ n.goal }}</small></div>
-      {% endif %}
-    </a>
-
-    <div class="card sm">
-      <div class="cardhead"><h2>Letzte Aktivität</h2></div>
-      {% if d.feed %}
-      <ul class="feed">
-        {% for f in d.feed %}
-        <li>
-          <span class="ico"><span class="dot" data-pf="{{ f.pf }}"></span></span>
-          <span class="txt"><b>{{ f.name }}{% if f.kind == 'payout' %} · Auszahlung{% elif f.kind == 'error' %} · {{ f.text }}{% endif %}</b><span>{{ f.ts|ago }}</span></span>
-          {% if f.kind == 'earn' %}<span class="amt plus">+{{ amount(f.amount, f.unit) }}</span>
-          {% elif f.kind == 'payout' %}<span class="amt out">−{{ amount(f.amount, f.unit) }}</span>
-          {% else %}<span class="amt bad">Fehler</span>{% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-      {% else %}<p class="muted small">Noch nichts passiert.</p>{% endif %}
-    </div>
-  </div>
 </section>
+{% endif %}
 
 {% if d.has_data %}{{ heatcard(heat_svg, d.streaks) }}{% endif %}
 

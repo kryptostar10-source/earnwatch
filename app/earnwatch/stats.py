@@ -264,6 +264,24 @@ def compute(view: str = "day", period: str = "week") -> dict:
                 vals[pf] = period_sum(pf, s, e) * fac
         chart.append({"label": label, "values": vals, "start": s})
 
+    # Kurzauswertung unter dem Diagramm: bester Abschnitt, Durchschnitt, Anteile je Plattform
+    measured = [c for c in chart if first_day is not None and c["start"] >= first_day - dt.timedelta(days=400)
+                and (first_day is None or c["start"] >= first_day or sum(c["values"].values()) > 0)]
+    sums = [sum(c["values"].values()) for c in measured]
+    by_pf_sum = defaultdict(float)
+    for c in chart:
+        for pf, v in c["values"].items():
+            by_pf_sum[pf] += v
+    tot = sum(v for v in by_pf_sum.values() if v > 0)
+    names = {p["id"]: p["name"] for p in platforms}
+    chart_sum = {
+        "best": max(((c["label"], sum(c["values"].values())) for c in measured), key=lambda x: x[1], default=None),
+        "avg": (sum(sums) / len(sums)) if sums else 0.0,
+        "active": sum(1 for v in sums if v > 0), "n": len(sums), "total": sum(sums),
+        "by_pf": sorted(([pf, names[pf], v, (v / tot * 100) if tot else 0.0] for pf, v in by_pf_sum.items()
+                         if v > 0 and pf in names), key=lambda x: -x[2])[:6],
+    }
+
     since = today - dt.timedelta(days=90)
     balance_series = {
         pf: [(t, b * usd_factor(pf)) for t, b in pts if day_of(t) >= since]
@@ -316,6 +334,7 @@ def compute(view: str = "day", period: str = "week") -> dict:
         "feed": feed[:6],
         "platforms": platforms,
         "chart": chart,
+        "chart_sum": chart_sum,
         "balance_series": balance_series,
         "payouts": payouts[:25],
         "totals": totals,
