@@ -1536,7 +1536,23 @@ routes = [
     Mount("/static", StaticFiles(directory=str(BASE / "static")), name="static"),
 ]
 
+async def _method_not_allowed(request: Request, exc):
+    """Wird eine nur-POST-Adresse (z. B. /settings/… nach dem Speichern) neu geladen oder aus dem
+    Verlauf/als Lesezeichen geöffnet, statt "Method Not Allowed" sinnvoll weiterleiten."""
+    p = request.url.path
+    if request.method in ("GET", "HEAD") and not p.startswith("/api/"):
+        if p.startswith(("/settings", "/2fa", "/passkey")):
+            return RedirectResponse("/settings", status_code=303)
+        if p.startswith("/setup"):
+            return RedirectResponse("/setup", status_code=303)
+        if p.startswith("/logout"):
+            return RedirectResponse("/login", status_code=303)
+        return RedirectResponse("/", status_code=303)
+    return PlainTextResponse("Method Not Allowed", status_code=405)
+
+
 app = Starlette(
+    exception_handlers={405: _method_not_allowed},
     routes=routes,
     lifespan=lifespan,
     middleware=[
