@@ -1387,3 +1387,19 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .devrow .pccard>.cardhead{grid-column:1/-1}
 .devrow .pccard>.pc{border-top:0!important;margin-top:0}
 .devrow .pccard .pcnet{grid-template-columns:1fr 1fr}
+/* Mining-Karte: kompakt, eine Zeile pro Pool */
+.minecard{display:grid;gap:4px}
+.mrow{display:grid;grid-template-columns:36px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.1fr);gap:12px;align-items:center;
+  padding:10px 8px;margin:0 -8px;border-radius:14px;text-decoration:none;color:inherit;transition:background .15s}
+.mrow:hover{background:rgba(127,127,127,.08)}
+.mrow+.mrow{border-top:1px solid rgba(127,127,127,.12)}
+.mrow .badge{width:36px;height:36px;font-size:12px}
+.mrow>span{display:grid;min-width:0}
+.mrow b{font-size:14px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mrow .mhash b,.mrow .mbal b{font-family:var(--num);font-variant-numeric:tabular-nums;font-size:13.5px}
+.mrow .mbal{text-align:right}
+.mrow .small{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#9ca3af;margin-right:5px;vertical-align:1px}
+.mdot.on{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18)}
+@media (max-width:760px){.mrow{grid-template-columns:32px minmax(0,1fr) auto}.mrow .mhash{display:none}.mrow .badge{width:32px;height:32px}}
+.devrow{grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}

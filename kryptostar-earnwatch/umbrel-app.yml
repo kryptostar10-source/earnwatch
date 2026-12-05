@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.11.0"
+version: "1.11.1"
 port: 3925
 path: ""
 dependencies: []
@@ -37,4 +37,4 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/uebersicht-dot.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/plattform-seite.jpg
 releaseNotes: >-
-  Dashboard: no more empty gap under the chart. New breakdown per platform plus best day, average and totals; miner and computer cards in their own row.
+  Dashboard: compact Mining card (one row per pool) replaces the large miner cards. Computers now only appear in the sidebar.

@@ -206,57 +206,25 @@
   </div>
 </section>
 
-{% if (duino and duino.configured) or pcs or unm or dgb %}
+{% set mines = [] %}
+{% if duino and duino.configured %}{% set _ = mines.append({'id': 'duinocoin', 'name': 'Duino-Coin', 'p': duino, 'on': duino.info.miner|default(0), 'all': duino.info.miner|default(0), 'hr': duino.info.hashrate|default(0), 'unit': 'DUCO'}) %}{% endif %}
+{% if dgb %}{% set _ = mines.append({'id': 'digibyte', 'name': 'DigiByte', 'p': dgb, 'on': dgb.info.online|default(0), 'all': dgb.info.geraete|default(0), 'hr': dgb.info.hashrate|default(0), 'unit': 'DGB'}) %}{% endif %}
+{% if unm %}{% set _ = mines.append({'id': 'unmineable', 'name': 'unMineable', 'p': unm, 'on': unm.info.online|default(0), 'all': unm.info.geraete|default(0), 'hr': unm.info.hashrate|default(0), 'unit': unm.unit}) %}{% endif %}
+{% if mines %}
 <section class="devrow">
-    {% if duino and duino.configured %}
-    <div class="card sm">
-      <div class="cardhead">
-        <h2>Duino-Coin Miner</h2>
-        <span class="pill duco">{{ duino.info.miner|default(0) }} online</span>
-      </div>
-      <p class="minerhead"><b class="mono">{{ hashfmt(duino.info.hashrate) }}</b> <span class="muted small">gesamt · {{ amount(duino.balance, 'DUCO') }}</span></p>
-      {{ miners_svg }}
-    </div>
-    {% endif %}
-    {% if pcs %}
-    <section class="card sm pccard">
-      <div class="cardhead"><h2>Rechner</h2><span class="muted small">CPU · RAM · Internet</span></div>
-      {% for pc in pcs %}
-      <div class="pc{% if not pc.online %} off{% endif %}" data-pc="{{ pc.id }}">
-        <div class="pctop"><span class="pcdot" aria-hidden="true"></span><a href="/pc/{{ pc.id }}"><b>{{ pc.name }}</b></a>
-          <span class="muted small">{% if pc.online %}online{% elif pc.seen %}offline · {{ pc.seen|ago }}{% else %}wartet auf erste Meldung{% endif %}</span></div>
-        {% if pc.seen %}
-        <div class="pcrow"><span class="pclbl">CPU</span><span class="pcbar"><i class="w{{ ((pc.cpu or 0) / 5)|round|int * 5 }}" data-k="cpubar"></i></span><b class="pcval" data-k="cpu">{{ '%.0f'|format(pc.cpu) ~ ' %' if pc.cpu is not none else '–' }}</b></div>
-        {{ pc_spark(pc.cpu_hist, 100, 'cpu') }}
-        <div class="pcrow"><span class="pclbl">RAM</span><span class="pcbar ram"><i class="w{{ ((pc.mem_pct or 0) / 5)|round|int * 5 }}" data-k="membar"></i></span><b class="pcval" data-k="memtxt">{{ fmt_bytes(pc.mem_used) }} / {{ fmt_bytes(pc.mem_total) }}</b></div>
-        <div class="pcnet">
-          <div><span class="muted small">↓ Download</span><b data-k="down">{{ fmt_bits(pc.down) }}</b></div>
-          <div><span class="muted small">↑ Upload</span><b data-k="up">{{ fmt_bits(pc.up) }}</b></div>
-          <div><span class="muted small">Heute</span><b>↓ {{ fmt_bytes(pc.rx_day) }} · ↑ {{ fmt_bytes(pc.tx_day) }}</b></div>
-          <div><span class="muted small">⚡ Strom</span><b><span data-k="watt">{{ fmt_watt(pc.watt) }}</span> · {{ '%.2f'|format(pc.wh_day / 1000)|replace('.', ',') }} kWh</b></div>
-        </div>
-        {{ pc_spark(pc.down_hist, None, 'net') }}
-        {% endif %}
-      </div>
-      {% endfor %}
-    </section>
-    {% endif %}
-    {% if unm %}
-    <a class="card sm dgbcard" href="/p/unmineable">
-      <div class="cardhead"><h2>unMineable</h2><span class="pill unm">{{ unm.info.online|default(0) }} / {{ unm.info.geraete|default(0) }} online</span></div>
-      <p class="minerhead"><b class="mono">{{ amount(unm.balance, unm.unit) }}</b> <span class="muted small">{% if unm.fac %}≈ {{ money(unm.balance * unm.fac) }} · {% endif %}24 h +{{ amount(unm.info.r24, unm.unit) }}</span></p>
-      {{ unm_miners_svg }}
+  {% if mines %}
+  <section class="card sm minecard">
+    <div class="cardhead"><h2>Mining</h2><span class="muted small">{{ mines|sum(attribute='on') }} Miner online</span></div>
+    {% for m in mines %}
+    <a class="mrow" href="/p/{{ m.id }}">
+      <span class="badge" data-pf="{{ m.id }}">{{ m.p.short|default(m.name[:2]) }}</span>
+      <span class="mname"><b>{{ m.name }}</b><span class="muted small"><i class="mdot{% if m.on %} on{% endif %}"></i>{{ m.on }}{% if m.all and m.all != m.on %} / {{ m.all }}{% endif %} online</span></span>
+      <span class="mhash"><b>{{ hashfmt(m.hr) }}</b><span class="muted small">Hashrate</span></span>
+      <span class="mbal"><b>{{ amount(m.p.balance, m.unit) }}</b><span class="muted small">{% if m.p.fac %}≈ {{ money((m.p.balance or 0) * m.p.fac) }}{% else %}Guthaben{% endif %}</span></span>
     </a>
-    {% endif %}
-    {% if dgb %}
-    <a class="card sm dgbcard" href="/p/digibyte">
-      <div class="cardhead"><h2>DigiByte Miner</h2><span class="pill dgb">{{ dgb.info.online|default(0) }} / {{ dgb.info.geraete|default(0) }} online</span></div>
-      <p class="minerhead"><b class="mono">{{ hashfmt(dgb.info.hashrate) }}</b> <span class="muted small">jetzt · Ø 24 h {{ hashfmt(dgb.info.hash_24h) }}</span></p>
-      {{ dgb_miners_svg }}
-      <p class="muted small dgbfoot">{{ amount(dgb.balance, 'DGB') }}{% if dgb.fac %} ≈ {{ money(dgb.balance * dgb.fac) }}{% endif %} offen · {{ dgb.info.shares_ok|default(0) }} Shares heute</p>
-    </a>
-    {% endif %}
-
+    {% endfor %}
+  </section>
+  {% endif %}
 </section>
 {% endif %}
 

@@ -225,7 +225,7 @@
   <header><h2>Rechner überwachen</h2><span class="muted small">CPU · Arbeitsspeicher · Internet</span></header>
   <p class="muted small">Ein kleines Programm auf deinem Windows-PC meldet jede Minute die Auslastung. Jeder Rechner bekommt einen eigenen Schlüssel; die Meldungen sind damit unterschrieben.</p>
   {% if pcs %}<ul class="facts">{% for pc in pcs %}
-    <li><span>{{ pc.name }} <span class="muted small">seit {{ pc.created|dtfmt }}</span></span>
+    <li><span><a href="/pc/{{ pc.id }}">{{ pc.name }} ›</a> <span class="muted small">seit {{ pc.created|dtfmt }}</span></span>
       <form method="post" action="/settings/agent_del" class="inlineform"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ pc.id }}"><button class="btn danger sm">Entfernen</button></form></li>
   {% endfor %}</ul>{% endif %}
   <form method="post" action="/settings/agent_add" class="row">
