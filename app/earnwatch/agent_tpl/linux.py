@@ -14,6 +14,7 @@ import ssl
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 CONF = os.environ.get("EW_AGENT_CONF", "/etc/earnwatch-agent.conf")
@@ -160,6 +161,19 @@ class Rapl:
         return w
 
 
+def home_net(url):
+    """Selbst signierte Zertifikate nur im Heimnetz oder über Tailscale hinnehmen – nie bei Internet-Adressen."""
+    import ipaddress
+    host = urllib.parse.urlsplit(url).hostname or ""
+    if "." not in host and ":" not in host or host.endswith((".local", ".lan", ".home", ".internal", ".ts.net")):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback or ip in ipaddress.ip_network("100.64.0.0/10")
+
+
 def send(url, key, body, ctx):
     ts, nonce = str(int(time.time())), secrets.token_hex(12)
     sig = hmac.new(key, f"{ts}|{nonce}|{hashlib.sha256(body).hexdigest()}".encode(), hashlib.sha256).hexdigest()
@@ -200,7 +214,7 @@ def main():
         try:
             send(url, key, body, ctx)
         except (urllib.error.URLError, OSError, TimeoutError) as e:
-            if isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError):
+            if isinstance(getattr(e, "reason", e), ssl.SSLCertVerificationError) and home_net(url):
                 # Selbst signiertes Zertifikat im Heimnetz: Inhalt ist trotzdem durch die Unterschrift geschützt
                 ctx = ssl._create_unverified_context()
             else:

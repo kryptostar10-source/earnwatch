@@ -9,6 +9,10 @@ $hex = '__KEY__'
 [byte[]]$Key = for ($i = 0; $i -lt $hex.Length; $i += 2) { [Convert]::ToByte($hex.Substring($i, 2), 16) }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $script:lax = $false
+# Unsicheres Zertifikat nur im Heimnetz/Tailscale hinnehmen (selbst signiert), nie bei Adressen im Internet
+$h = ([Uri]$Url).Host
+$script:homeNet = ($h -notmatch '\.') -or ($h -match '\.(local|lan|home|internal|ts\.net)$') -or
+  ($h -match '^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)') -or ($h -match '^\[?f[cd]')
 
 function Hex([byte[]]$b) { ($b | ForEach-Object { $_.ToString('x2') }) -join '' }
 
@@ -119,7 +123,7 @@ while ($true) {
     $json = Get-Report
     try { Send-Report $json }
     catch [Net.WebException] {
-      if (-not $script:lax -and ($_.Exception.Status -eq 'TrustFailure' -or $_.Exception.Status -eq 'SecureChannelFailure')) {
+      if ($script:homeNet -and -not $script:lax -and ($_.Exception.Status -eq 'TrustFailure' -or $_.Exception.Status -eq 'SecureChannelFailure')) {
         $script:lax = $true; Send-Report $json
       } else { throw }
     }

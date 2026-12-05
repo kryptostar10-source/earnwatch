@@ -1139,6 +1139,11 @@ async def settings_save(request: Request):
         proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
         host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
         base = base_in or f"{'https' if proto == 'https' else 'http'}://{host}"
+        # Die Adresse landet in einem Befehl, den du ins Terminal/PowerShell kopierst: nur saubere Zeichen zulassen
+        if not re.fullmatch(r"https?://(?:[A-Za-z0-9.\-]{1,200}|\[[0-9A-Fa-f:]{2,45}\])(?::\d{1,5})?", base):
+            agents.delete(aid)
+            flash(request, "Die Adresse von EarnWatch sieht ungewöhnlich aus – bitte im Feld „Adresse“ selbst eintragen.", "err")
+            return redirect("/settings#rechner")
         notify.send("security", "🖥️ Rechner hinzugefügt", f"{user['username']} hat einen Rechner-Agenten angelegt.", priority=2, tags=["computer"])
         linux = os_kind in ("linux", "pi")
         return render(request, "agent_install.html", {"user": user, "os_kind": os_kind, "os_name": agents.OS_CHOICES.get(os_kind, "Windows"),

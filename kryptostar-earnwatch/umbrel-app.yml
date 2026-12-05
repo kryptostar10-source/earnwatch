@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.13.0"
+version: "1.13.1"
 port: 3925
 path: ""
 dependencies: []
@@ -37,4 +37,4 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/uebersicht-dot.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/plattform-seite.jpg
 releaseNotes: >-
-  Faster: styles, scripts, fonts, icons and the wallpaper are now cached by the browser and compressed; far fewer blur effects while scrolling.
+  Faster (browser cache, compression, fewer blur effects). Security: computer agents accept self-signed certificates only on home/Tailscale addresses; install commands only use clean server addresses.
