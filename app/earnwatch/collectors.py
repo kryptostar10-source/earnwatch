@@ -750,24 +750,27 @@ _IP_COOKIE = re.compile(r"^[A-Za-z0-9_\-.]{1,64}$")
 
 
 def _ip_cookies(raw: str) -> dict:
-    """Cookie-Zeile aus dem Browser ("a=1; b=2" oder nur der Wert von ipaysession) in ein sauberes dict."""
-    raw = (raw or "").strip()
-    if raw.lower().startswith("cookie:"):
-        raw = raw[7:]
+    """Cookies aus dem, was aus dem Browser kopiert wurde: die Zeile "a=1; b=2", ein ganzer Header-Block
+    ("cookie: …"), "Als cURL kopieren" (-b '…' / -H 'cookie: …') – auch über mehrere Zeilen."""
+    raw = (raw or "").replace("\r", "\n")
+    m = re.search(r"(?im)(?:^|['\s])(?:cookie:\s*|-b\s+'|--cookie\s+')([^'\n]+)", raw)
+    seg = m.group(1) if m else raw
     out = {}
-    for part in raw.split(";"):
-        k, sep, v = part.strip().partition("=")
-        k, v = k.strip(), v.strip().strip('"')
-        if sep and _IP_COOKIE.match(k) and v and re.fullmatch(r"[\x21-\x7e]{1,4000}", v) and ";" not in v:
-            out[k] = v
+    for k, v in re.findall(r"([A-Za-z0-9_\-.]{1,64})=([^;\s\"']{1,4000})", seg):
+        out[k] = v
     return out
+
+
+def jar_names(op):
+    return next((h.cookiejar for h in op.handlers if isinstance(h, urllib.request.HTTPCookieProcessor)), [])
 
 
 def _idlepay_overview(op, tok: str, browser: dict) -> dict:
     st, raw, _ = _request(op, f"{IDLEPAY}/api/overview", headers={"X-CSRF-Token": tok, **browser})
     if st in (401, 403):
-        raise CollectError("IdlePay-Sitzung abgelaufen – auf app.idlepay.io neu anmelden und die Cookie-Zeile neu "
-                           "in den Einstellungen eintragen")
+        names = ", ".join(sorted(c.name for c in jar_names(op)))[:120]
+        raise CollectError("IdlePay nimmt die Sitzung nicht an – auf app.idlepay.io neu anmelden und die Cookie-Zeile "
+                           "neu eintragen" + (f" (erkannte Cookies: {names})" if names else ""))
     if st != 200:
         raise CollectError(f"Übersicht nicht abrufbar (HTTP {st})")
     return _json(raw)
@@ -789,6 +792,9 @@ def collect_idlepay(creds: dict) -> Result:
     email, password = creds.get("email", "").strip(), creds.get("password", "").strip()
     browser = {"Origin": IDLEPAY, "Referer": f"{IDLEPAY}/dashboard"}
     cookies = _ip_cookies(creds.get("cookie", ""))
+    if creds.get("cookie", "").strip() and not cookies:
+        return Result("idlepay", None, "Cookie-Zeile nicht erkannt – bitte den ganzen Wert der Zeile „cookie“ kopieren "
+                      "(sieht aus wie name=wert; name2=wert2), nicht nur einen einzelnen Wert.")
     if cookies:
         # Sitzung aus dem Browser: IdlePay verlangt beim Login inzwischen eine Prüfung (Captcha),
         # die nur ein Mensch im Browser lösen kann – EarnWatch nutzt danach die Sitzung weiter.

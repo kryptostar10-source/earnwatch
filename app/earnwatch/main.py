@@ -301,7 +301,8 @@ def forbidden():
 # --------------------------------------------------------------------------
 # Abruf-Logik
 # --------------------------------------------------------------------------
-async def collect_all() -> list:
+async def collect_all(only: str | None = None) -> list:
+    """Alle Plattformen abrufen – oder mit only nur eine (z. B. direkt nach dem Speichern eines Zugangs)."""
     results = []
     if db.is_mirror():   # Spiegel: nichts selbst abrufen, nur vom Original holen
         async with _collect_lock:
@@ -310,10 +311,13 @@ async def collect_all() -> list:
             log.warning("Spiegel: %s", err)
         return results
     async with _collect_lock:
-        db.set_setting("last_collect_ts", str(int(time.time())))
+        if only is None:
+            db.set_setting("last_collect_ts", str(int(time.time())))
         runs_before = db.last_runs()
         hidden = db.hidden_platforms()
         for pf, meta in PLATFORMS.items():
+            if only is not None and pf != only:
+                continue
             if meta.get("collect") is None:
                 continue  # wird von einer anderen Plattform mit abgerufen (z. B. JumpTask)
             if pf in hidden:
@@ -942,6 +946,9 @@ async def hidden_page(request: Request):
     return render(request, "hidden.html", {"user": user, "items": items})
 
 
+_last_single: dict[str, float] = {}
+
+
 async def collect_now(request: Request):
     global _last_manual
     if not current_user(request):
@@ -1125,7 +1132,16 @@ async def settings_save(request: Request):
                   if meta.get("fallback_creds") else f"{meta['name']}: nichts eingetragen.")
         else:
             db.save_credentials(what, data)
-            flash(request, f"{meta['name']}: Zugang verschlüsselt gespeichert.")
+            # gleich einmal abrufen, damit eine alte Fehlermeldung nicht stehen bleibt (höchstens alle 30 s)
+            if meta.get("collect") and not db.is_mirror() and time.time() - _last_single.get(what, 0) > 30:
+                _last_single[what] = time.time()
+                task = asyncio.create_task(collect_all(only=what))
+                _bg_tasks.add(task)
+                task.add_done_callback(_bg_tasks.discard)
+                flash(request, f"{meta['name']}: Zugang verschlüsselt gespeichert – wird jetzt abgerufen, "
+                      "das Ergebnis steht in wenigen Sekunden oben (Seite neu laden).")
+            else:
+                flash(request, f"{meta['name']}: Zugang verschlüsselt gespeichert.")
     elif what == "agent_add":
         try:
             os_kind = form.get("os", "windows")
