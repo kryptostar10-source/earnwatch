@@ -746,6 +746,8 @@ def _ip_msg(raw: bytes) -> str:
     return re.sub(r"[^\w .,:;!?@'()/-]", "", m)[:120]
 
 
+_IP_SESSION_NAMES = ("ipaysession", "ipaysid", "ipay_session", "ipaytoken", "session", "sid", "connect.sid",
+                     "token", "auth_token", "access_token", "jwt", "__session")
 _IP_COOKIE = re.compile(r"^[A-Za-z0-9_\-.]{1,64}$")
 
 
@@ -791,10 +793,30 @@ def _idlepay_result(d: dict, new_creds=None) -> Result:
 def collect_idlepay(creds: dict) -> Result:
     email, password = creds.get("email", "").strip(), creds.get("password", "").strip()
     browser = {"Origin": IDLEPAY, "Referer": f"{IDLEPAY}/dashboard"}
-    cookies = _ip_cookies(creds.get("cookie", ""))
-    if creds.get("cookie", "").strip() and not cookies:
-        return Result("idlepay", None, "Cookie-Zeile nicht erkannt – bitte den ganzen Wert der Zeile „cookie“ kopieren "
-                      "(sieht aus wie name=wert; name2=wert2), nicht nur einen einzelnen Wert.")
+    raw_cookie = creds.get("cookie", "").strip()
+    cookies = _ip_cookies(raw_cookie)
+    if raw_cookie and not cookies:
+        # Nur ein einzelner Wert (z. B. aus „Anwendung → Cookies“ kopiert): den Namen kennen wir nicht –
+        # die üblichen Namen der Reihe nach probieren und den passenden für die Zukunft merken.
+        val = raw_cookie.split()[0].strip("'\";")
+        if not re.fullmatch(r"[\x21-\x7e]{8,4000}", val):
+            return Result("idlepay", None, "Cookie nicht erkannt – bitte den Wert ohne Leerzeichen einfügen.")
+        browser = {"Origin": IDLEPAY, "Referer": f"{IDLEPAY}/dashboard"}
+        for name in _IP_SESSION_NAMES:
+            jar = http.cookiejar.CookieJar()
+            jar.set_cookie(_cookie(name, val, "app.idlepay.io"))
+            op = _opener(jar)
+            st, raw, _ = _request(op, f"{IDLEPAY}/api/overview", headers=browser)
+            if st == 200:
+                try:
+                    return _idlepay_result(_json(raw), {**creds, "cookie": f"{name}={val}"})
+                except CollectError as e:
+                    return Result("idlepay", None, str(e))
+            if st not in (401, 403):
+                return Result("idlepay", None, f"IdlePay-Abruf fehlgeschlagen (HTTP {st})")
+        return Result("idlepay", None, "IdlePay nimmt den Cookie-Wert nicht an. Bitte zusätzlich den Namen angeben: "
+                      "im Feld NAME=WERT eintragen – den Namen zeigt Chrome unter F12 → Anwendung → Cookies in der "
+                      "Spalte „Name“. Oder die Sitzung ist schon abgelaufen (neu anmelden).")
     if cookies:
         # Sitzung aus dem Browser: IdlePay verlangt beim Login inzwischen eine Prüfung (Captcha),
         # die nur ein Mensch im Browser lösen kann – EarnWatch nutzt danach die Sitzung weiter.
@@ -1088,6 +1110,7 @@ PLATFORMS = {
             "F12 drücken → oben „Netzwerk“ (Network) → Seite mit F5 neu laden.",
             "Links einen Eintrag „overview“ oder „me“ anklicken → „Header“ → unter „Anfrage-Header“ die Zeile „cookie“ suchen.",
             "Den ganzen Wert dahinter kopieren (Rechtsklick → Wert kopieren) und oben einfügen. Fertig.",
+            "Alternativ: F12 → „Anwendung“ (Application) → Cookies → https://app.idlepay.io → beim Eintrag den Wert kopieren. Am sichersten als NAME=WERT eintragen (Name aus der Spalte „Name“).",
         ],
         "hint": "IdlePay verlangt beim Anmelden eine Sicherheitsprüfung, die nur ein Mensch im Browser lösen kann. Darum nutzt EarnWatch deine Browser-Sitzung. Sie hält etwa eine Woche; EarnWatch frischt sie bei jedem Abruf auf, solange IdlePay das erlaubt. Läuft sie ab, meldet EarnWatch das – dann die Schritte wiederholen. Die Zeile wird verschlüsselt gespeichert. Kontostand = Verfügbares + heute schon Verdientes.",
     },
