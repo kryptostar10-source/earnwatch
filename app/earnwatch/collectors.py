@@ -767,12 +767,27 @@ def jar_names(op):
     return next((h.cookiejar for h in op.handlers if isinstance(h, urllib.request.HTTPCookieProcessor)), [])
 
 
-def _idlepay_overview(op, tok: str, browser: dict) -> dict:
-    st, raw, _ = _request(op, f"{IDLEPAY}/api/overview", headers={"X-CSRF-Token": tok, **browser})
+def _ip_bearer(raw: str) -> str:
+    """Zugangs-Token aus dem Kopierten: "authorization: Bearer …", "Bearer …" oder ein nacktes JWT (eyJ….….…)."""
+    m = re.search(r"(?i)\bbearer\s+([A-Za-z0-9\-_.~+/]{16,4000}=*)", raw or "")
+    if m:
+        return m.group(1)
+    m = re.search(r"\beyJ[A-Za-z0-9\-_]{5,}\.[A-Za-z0-9\-_]{5,}\.[A-Za-z0-9\-_]{5,}", raw or "")
+    return m.group(0) if m else ""
+
+
+def _idlepay_overview(op, tok: str, browser: dict, bearer: str = "") -> dict:
+    hdr = {"X-CSRF-Token": tok, **browser}
+    if bearer:
+        hdr["Authorization"] = f"Bearer {bearer}"
+    st, raw, _ = _request(op, f"{IDLEPAY}/api/overview", headers=hdr)
     if st in (401, 403):
         names = ", ".join(sorted(c.name for c in jar_names(op)))[:120]
-        raise CollectError("IdlePay nimmt die Sitzung nicht an – auf app.idlepay.io neu anmelden und die Cookie-Zeile "
-                           "neu eintragen" + (f" (erkannte Cookies: {names})" if names else ""))
+        what = ("Token" if bearer else "Cookie") + (f" (erkannte Cookies: {names})" if names else "")
+        tip = ("" if bearer else " Hinweis: Steht dort nur „ipaycsrf“, meldet IdlePay dich über ein Token an – dann bitte "
+               "„Als cURL kopieren“ nutzen (Anleitung in den Einstellungen).")
+        raise CollectError(f"IdlePay nimmt die Sitzung nicht an – auf app.idlepay.io neu anmelden und neu eintragen. "
+                           f"Erkannt: {what}.{tip}")
     if st != 200:
         raise CollectError(f"Übersicht nicht abrufbar (HTTP {st})")
     return _json(raw)
@@ -794,7 +809,23 @@ def collect_idlepay(creds: dict) -> Result:
     email, password = creds.get("email", "").strip(), creds.get("password", "").strip()
     browser = {"Origin": IDLEPAY, "Referer": f"{IDLEPAY}/dashboard"}
     raw_cookie = creds.get("cookie", "").strip()
+    bearer = _ip_bearer(raw_cookie)
     cookies = _ip_cookies(raw_cookie)
+    if bearer:
+        cookies = {k: v for k, v in cookies.items() if v != bearer and not v.startswith("Bearer")}
+    if bearer or (cookies and set(cookies) <= {"ipaycsrf"}):
+        # Anmeldung per Token (wie die IdlePay-Seite selbst): Token + frisches Sicherheits-Cookie
+        jar = http.cookiejar.CookieJar()
+        for k, v in cookies.items():
+            jar.set_cookie(_cookie(k, v, "app.idlepay.io"))
+        op = _opener(jar)
+        try:
+            if "ipaycsrf" not in cookies:
+                _request(op, f"{IDLEPAY}/auth/login", accept="text/html")
+            tok = next((c.value for c in jar if c.name == "ipaycsrf"), "")
+            return _idlepay_result(_idlepay_overview(op, tok, browser, bearer))
+        except CollectError as e:
+            return Result("idlepay", None, str(e))
     if raw_cookie and not cookies:
         # Nur ein einzelner Wert (z. B. aus „Anwendung → Cookies“ kopiert): den Namen kennen wir nicht –
         # die üblichen Namen der Reihe nach probieren und den passenden für die Zukunft merken.
@@ -1100,17 +1131,16 @@ PLATFORMS = {
         "name": "IdlePay", "color": "#10B981", "short": "IP", "unit": "USD", "usd": True, "on_drop": "payout",
         "collect": collect_idlepay, "dashboard": "https://app.idlepay.io/", "min_payout": 10.0,
         "fields": [
-            {"key": "cookie", "label": "Cookie-Zeile aus dem Browser", "type": "password", "required": False,
-             "placeholder": "ipaycsrf=…; …"},
+            {"key": "cookie", "label": "Aus dem Browser kopiert (cURL, Cookie-Zeile oder Token)", "type": "password", "required": False,
+             "placeholder": "curl 'https://app.idlepay.io/api/overview' …"},
             {"key": "email", "label": "E-Mail (nur falls IdlePay ohne Prüfung anmeldet)", "type": "email", "required": False},
             {"key": "password", "label": "Passwort (optional)", "type": "password", "required": False},
         ],
         "howto": [
             "Am PC in Chrome/Edge auf app.idlepay.io anmelden (die Sicherheitsprüfung dort selbst lösen).",
             "F12 drücken → oben „Netzwerk“ (Network) → Seite mit F5 neu laden.",
-            "Links einen Eintrag „overview“ oder „me“ anklicken → „Header“ → unter „Anfrage-Header“ die Zeile „cookie“ suchen.",
-            "Den ganzen Wert dahinter kopieren (Rechtsklick → Wert kopieren) und oben einfügen. Fertig.",
-            "Alternativ: F12 → „Anwendung“ (Application) → Cookies → https://app.idlepay.io → beim Eintrag den Wert kopieren. Am sichersten als NAME=WERT eintragen (Name aus der Spalte „Name“).",
+            "Links mit der rechten Maustaste auf den Eintrag „overview“ (oder „me“) klicken → „Kopieren“ → „Als cURL kopieren (bash)“.",
+            "Alles oben ins Feld einfügen und speichern. EarnWatch sucht sich daraus Cookie und Zugangs-Token selbst heraus.",
         ],
         "hint": "IdlePay verlangt beim Anmelden eine Sicherheitsprüfung, die nur ein Mensch im Browser lösen kann. Darum nutzt EarnWatch deine Browser-Sitzung. Sie hält etwa eine Woche; EarnWatch frischt sie bei jedem Abruf auf, solange IdlePay das erlaubt. Läuft sie ab, meldet EarnWatch das – dann die Schritte wiederholen. Die Zeile wird verschlüsselt gespeichert. Kontostand = Verfügbares + heute schon Verdientes.",
     },

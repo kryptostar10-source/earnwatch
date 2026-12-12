@@ -65,7 +65,7 @@
     <form method="post" action="/settings/{{ pf }}" autocomplete="off">
       <input type="hidden" name="csrf" value="{{ csrf }}">
       {% for f in meta.fields %}
-      <label>{{ f.label }}<input name="{{ f.key }}" type="{{ f.type }}" {% if meta.manual %}inputmode="decimal"{% endif %} {% if f.required %}required{% endif %} maxlength="6000" {% if f.type == 'password' %}autocomplete="new-password"{% endif %} spellcheck="false"{% if f.placeholder %} placeholder="{{ f.placeholder }}"{% endif %}></label>
+      <label>{{ f.label }}<input name="{{ f.key }}" type="{{ f.type }}" {% if meta.manual %}inputmode="decimal"{% endif %} {% if f.required %}required{% endif %} maxlength="16000" {% if f.type == 'password' %}autocomplete="new-password"{% endif %} spellcheck="false"{% if f.placeholder %} placeholder="{{ f.placeholder }}"{% endif %}></label>
       {% endfor %}
       <div class="actions">
         <button class="btn primary sm">{{ 'Eintragen' if meta.manual else 'Speichern' }}</button>
