@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.13.1"
+version: "1.13.2"
 port: 3925
 path: ""
 dependencies: []
@@ -37,4 +37,4 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/uebersicht-dot.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/plattform-seite.jpg
 releaseNotes: >-
-  Faster (browser cache, compression, fewer blur effects). Security: computer agents accept self-signed certificates only on home/Tailscale addresses; install commands only use clean server addresses.
+  IdlePay: sign-in now behaves like the IdlePay login page and shows IdlePay's own error message, so a failed login says what is wrong.

@@ -72,7 +72,8 @@ def _opener(jar: http.cookiejar.CookieJar | None = None):
     return urllib.request.build_opener(*handlers)
 
 
-def _request(opener, url: str, *, method="GET", body: dict | None = None, headers=None, accept="application/json"):
+def _request(opener, url: str, *, method="GET", body: dict | None = None, headers=None, accept="application/json",
+             error_body: bool = False):
     """Gibt (status, body, finale_url) zurück."""
     hdrs = {"User-Agent": UA, "Accept": accept}
     hdrs.update(headers or {})
@@ -85,6 +86,11 @@ def _request(opener, url: str, *, method="GET", body: dict | None = None, header
         with opener.open(req, timeout=TIMEOUT) as resp:
             return resp.status, resp.read(3_000_000), resp.geturl()
     except urllib.error.HTTPError as e:
+        if error_body:   # nur für eine verständliche Fehlermeldung (gekürzt)
+            try:
+                return e.code, e.read(4000), url
+            except OSError:
+                pass
         return e.code, b"", url
     except (urllib.error.URLError, TimeoutError, ssl.SSLError, OSError) as e:
         raise CollectError(f"Netzwerkfehler ({type(e).__name__})") from None
@@ -722,26 +728,53 @@ def _ip_num(v) -> float | None:
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def _ip_msg(raw: bytes) -> str:
+    """Fehlertext aus IdlePays Antwort (z. B. "Invalid email or password."), gekürzt und ohne Sonderzeichen."""
+    try:
+        d = json.loads(raw or b"{}")
+    except ValueError:
+        return ""
+    m = ""
+    if isinstance(d, dict):
+        for k in ("error", "message", "detail", "msg"):
+            v = d.get(k)
+            if isinstance(v, dict):
+                v = v.get("message")
+            if isinstance(v, str) and v.strip():
+                m = v
+                break
+    return re.sub(r"[^\w .,:;!?@'()/-]", "", m)[:120]
+
+
 def collect_idlepay(creds: dict) -> Result:
-    email, password = creds.get("email", "").strip(), creds.get("password", "")
+    email, password = creds.get("email", "").strip(), creds.get("password", "").strip()
     if not email or not password:
         return Result("idlepay", None, "Keine Zugangsdaten hinterlegt")
     jar = http.cookiejar.CookieJar()
     op = _opener(jar)
+    browser = {"Origin": IDLEPAY, "Referer": f"{IDLEPAY}/auth/login"}   # wie die eigene Login-Seite
     try:
-        st, _, _ = _request(op, f"{IDLEPAY}/auth/login", accept="text/html")
+        st, _, _ = _request(op, f"{IDLEPAY}/auth/login", accept="text/html,application/xhtml+xml")
         tok = next((c.value for c in jar if c.name == "ipaycsrf" and c.domain.endswith("idlepay.io")), "")
-        if st != 200 or not tok:
+        if st != 200:
             raise CollectError(f"IdlePay-Anmeldeseite nicht erreichbar (HTTP {st})")
-        st, _, _ = _request(op, f"{IDLEPAY}/api/auth/login", method="POST", headers={"X-CSRF-Token": tok},
-                            body={"email": email, "password": password})
-        if st in (400, 401, 403):
-            raise CollectError("Login abgelehnt – E-Mail/Passwort prüfen (E-Mail bei IdlePay bestätigt?)")
+        if not tok:
+            raise CollectError("IdlePay hat kein Sicherheits-Cookie geschickt – hat IdlePay seine Anmeldung geändert?")
+        st, raw, _ = _request(op, f"{IDLEPAY}/api/auth/login", method="POST", headers={"X-CSRF-Token": tok, **browser},
+                              body={"email": email, "password": password}, error_body=True)
+        msg = _ip_msg(raw)
+        if st == 401:
+            raise CollectError("IdlePay: E-Mail oder Passwort falsch" + (f" („{msg}“)" if msg else "") +
+                               ". Tipp: einmal auf app.idlepay.io mit genau diesen Daten anmelden – klappt es dort, "
+                               "hier neu eintragen (ohne Leerzeichen am Ende).")
         if st == 429:
-            raise CollectError("IdlePay bremst gerade (Rate-Limit) – nächster Versuch später")
+            raise CollectError("IdlePay bremst gerade (zu viele Anmeldungen) – nächster Versuch später")
+        if st in (400, 403, 422):
+            raise CollectError(f"IdlePay lehnt die Anmeldung ab (HTTP {st})" + (f": „{msg}“" if msg else "") +
+                               " – E-Mail bei IdlePay bestätigt? Verlangt IdlePay gerade ein Captcha?")
         if st not in (200, 201, 204):
-            raise CollectError(f"Login fehlgeschlagen (HTTP {st})")
-        st, raw, _ = _request(op, f"{IDLEPAY}/api/overview", headers={"X-CSRF-Token": tok})
+            raise CollectError(f"Login fehlgeschlagen (HTTP {st})" + (f": „{msg}“" if msg else ""))
+        st, raw, _ = _request(op, f"{IDLEPAY}/api/overview", headers={"X-CSRF-Token": tok, **browser})
         if st in (401, 403):
             raise CollectError("IdlePay hat die Sitzung abgelehnt – Zugangsdaten prüfen")
         if st != 200:
