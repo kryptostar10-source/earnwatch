@@ -86,6 +86,7 @@
       <button class="btn danger sm">Zugang löschen</button>
     </form>{% endif %}
     {% if not acc %}<p class="hint">{{ meta.hint }}</p>{% endif %}
+    {% if meta.howto %}<ol class="howto">{% for st in meta.howto %}<li>{{ st }}</li>{% endfor %}</ol>{% endif %}
     {% if meta.example %}<dl class="exbox">{% for lbl, val in meta.example %}<dt>{{ lbl }}</dt><dd class="mono">{{ val }}</dd>{% endfor %}</dl>{% endif %}
   </section>
   {% endfor %}

@@ -746,13 +746,70 @@ def _ip_msg(raw: bytes) -> str:
     return re.sub(r"[^\w .,:;!?@'()/-]", "", m)[:120]
 
 
+_IP_COOKIE = re.compile(r"^[A-Za-z0-9_\-.]{1,64}$")
+
+
+def _ip_cookies(raw: str) -> dict:
+    """Cookie-Zeile aus dem Browser ("a=1; b=2" oder nur der Wert von ipaysession) in ein sauberes dict."""
+    raw = (raw or "").strip()
+    if raw.lower().startswith("cookie:"):
+        raw = raw[7:]
+    out = {}
+    for part in raw.split(";"):
+        k, sep, v = part.strip().partition("=")
+        k, v = k.strip(), v.strip().strip('"')
+        if sep and _IP_COOKIE.match(k) and v and re.fullmatch(r"[\x21-\x7e]{1,4000}", v) and ";" not in v:
+            out[k] = v
+    return out
+
+
+def _idlepay_overview(op, tok: str, browser: dict) -> dict:
+    st, raw, _ = _request(op, f"{IDLEPAY}/api/overview", headers={"X-CSRF-Token": tok, **browser})
+    if st in (401, 403):
+        raise CollectError("IdlePay-Sitzung abgelaufen – auf app.idlepay.io neu anmelden und die Cookie-Zeile neu "
+                           "in den Einstellungen eintragen")
+    if st != 200:
+        raise CollectError(f"Übersicht nicht abrufbar (HTTP {st})")
+    return _json(raw)
+
+
+def _idlepay_result(d: dict, new_creds=None) -> Result:
+    b = d.get("balance") if isinstance(d, dict) else None
+    avail, est = (_ip_num((b or {}).get("available")), _ip_num((b or {}).get("estimated"))) if isinstance(b, dict) else (None, None)
+    if avail is None or est is None:
+        raise CollectError("Unerwartete Antwort von IdlePay – hat IdlePay seine Seite geändert?")
+    paid = _ip_num(b.get("paid"))
+    minp = _ip_num(d.get("min_payout"))
+    info = {"available": avail / 1e6, "today": est / 1e6, "paid": paid / 1e6 if paid is not None else None,
+            "min_payout": minp / 1e6 if minp else 10.0, "diag": sorted(str(k)[:24] for k in d.keys())[:20]}
+    return Result("idlepay", round((avail + est) / 1e6, 4), info=info, new_creds=new_creds)
+
+
 def collect_idlepay(creds: dict) -> Result:
     email, password = creds.get("email", "").strip(), creds.get("password", "").strip()
+    browser = {"Origin": IDLEPAY, "Referer": f"{IDLEPAY}/dashboard"}
+    cookies = _ip_cookies(creds.get("cookie", ""))
+    if cookies:
+        # Sitzung aus dem Browser: IdlePay verlangt beim Login inzwischen eine Prüfung (Captcha),
+        # die nur ein Mensch im Browser lösen kann – EarnWatch nutzt danach die Sitzung weiter.
+        jar = http.cookiejar.CookieJar()
+        for k, v in cookies.items():
+            jar.set_cookie(_cookie(k, v, "app.idlepay.io"))
+        op = _opener(jar)
+        tok = cookies.get("ipaycsrf", "")
+        try:
+            d = _idlepay_overview(op, tok, browser)
+            fresh = {c.name: c.value for c in jar if c.domain.endswith("idlepay.io") and _IP_COOKIE.match(c.name)}
+            line = "; ".join(f"{k}={v}" for k, v in fresh.items())
+            new = {**creds, "cookie": line} if fresh and fresh != cookies and len(line) < 6000 else None
+            return _idlepay_result(d, new)
+        except CollectError as e:
+            return Result("idlepay", None, str(e))
     if not email or not password:
         return Result("idlepay", None, "Keine Zugangsdaten hinterlegt")
     jar = http.cookiejar.CookieJar()
     op = _opener(jar)
-    browser = {"Origin": IDLEPAY, "Referer": f"{IDLEPAY}/auth/login"}   # wie die eigene Login-Seite
+    browser["Referer"] = f"{IDLEPAY}/auth/login"   # wie die eigene Login-Seite
     try:
         st, _, _ = _request(op, f"{IDLEPAY}/auth/login", accept="text/html,application/xhtml+xml")
         tok = next((c.value for c in jar if c.name == "ipaycsrf" and c.domain.endswith("idlepay.io")), "")
@@ -769,27 +826,16 @@ def collect_idlepay(creds: dict) -> Result:
                                "hier neu eintragen (ohne Leerzeichen am Ende).")
         if st == 429:
             raise CollectError("IdlePay bremst gerade (zu viele Anmeldungen) – nächster Versuch später")
+        if st in (400, 403, 422) and "verification" in msg.lower():
+            raise CollectError("IdlePay verlangt beim Anmelden eine Sicherheitsprüfung (Captcha), die nur im Browser "
+                               "geht. Bitte in den Einstellungen bei IdlePay die Cookie-Zeile aus dem Browser eintragen "
+                               "– die Anleitung steht dort.")
         if st in (400, 403, 422):
             raise CollectError(f"IdlePay lehnt die Anmeldung ab (HTTP {st})" + (f": „{msg}“" if msg else "") +
-                               " – E-Mail bei IdlePay bestätigt? Verlangt IdlePay gerade ein Captcha?")
+                               " – E-Mail bei IdlePay bestätigt?")
         if st not in (200, 201, 204):
             raise CollectError(f"Login fehlgeschlagen (HTTP {st})" + (f": „{msg}“" if msg else ""))
-        st, raw, _ = _request(op, f"{IDLEPAY}/api/overview", headers={"X-CSRF-Token": tok, **browser})
-        if st in (401, 403):
-            raise CollectError("IdlePay hat die Sitzung abgelehnt – Zugangsdaten prüfen")
-        if st != 200:
-            raise CollectError(f"Übersicht nicht abrufbar (HTTP {st})")
-        d = _json(raw)
-        b = d.get("balance") if isinstance(d, dict) else None
-        avail, est = (_ip_num((b or {}).get("available")), _ip_num((b or {}).get("estimated"))) if isinstance(b, dict) else (None, None)
-        if avail is None or est is None:
-            raise CollectError("Unerwartete Antwort von IdlePay – hat IdlePay seine Seite geändert?")
-        paid = _ip_num(b.get("paid"))
-        minp = _ip_num(d.get("min_payout"))
-        info = {"available": avail / 1e6, "today": est / 1e6, "paid": paid / 1e6 if paid is not None else None,
-                "min_payout": minp / 1e6 if minp else 10.0,
-                "diag": sorted(str(k)[:24] for k in d.keys())[:20]}
-        return Result("idlepay", round((avail + est) / 1e6, 4), info=info)
+        return _idlepay_result(_idlepay_overview(op, tok, browser))
     except CollectError as e:
         return Result("idlepay", None, str(e))
 
@@ -1026,10 +1072,18 @@ PLATFORMS = {
         "name": "IdlePay", "color": "#10B981", "short": "IP", "unit": "USD", "usd": True, "on_drop": "payout",
         "collect": collect_idlepay, "dashboard": "https://app.idlepay.io/", "min_payout": 10.0,
         "fields": [
-            {"key": "email", "label": "E-Mail", "type": "email", "required": True},
-            {"key": "password", "label": "Passwort", "type": "password", "required": True},
+            {"key": "cookie", "label": "Cookie-Zeile aus dem Browser", "type": "password", "required": False,
+             "placeholder": "ipaycsrf=…; …"},
+            {"key": "email", "label": "E-Mail (nur falls IdlePay ohne Prüfung anmeldet)", "type": "email", "required": False},
+            {"key": "password", "label": "Passwort (optional)", "type": "password", "required": False},
         ],
-        "hint": "Gleiche Daten wie auf app.idlepay.io. Der Kontostand zählt Verfügbares plus das, was heute schon verdient ist (wird um Mitternacht UTC gutgeschrieben).",
+        "howto": [
+            "Am PC in Chrome/Edge auf app.idlepay.io anmelden (die Sicherheitsprüfung dort selbst lösen).",
+            "F12 drücken → oben „Netzwerk“ (Network) → Seite mit F5 neu laden.",
+            "Links einen Eintrag „overview“ oder „me“ anklicken → „Header“ → unter „Anfrage-Header“ die Zeile „cookie“ suchen.",
+            "Den ganzen Wert dahinter kopieren (Rechtsklick → Wert kopieren) und oben einfügen. Fertig.",
+        ],
+        "hint": "IdlePay verlangt beim Anmelden eine Sicherheitsprüfung, die nur ein Mensch im Browser lösen kann. Darum nutzt EarnWatch deine Browser-Sitzung. Sie hält etwa eine Woche; EarnWatch frischt sie bei jedem Abruf auf, solange IdlePay das erlaubt. Läuft sie ab, meldet EarnWatch das – dann die Schritte wiederholen. Die Zeile wird verschlüsselt gespeichert. Kontostand = Verfügbares + heute schon Verdientes.",
     },
     "pawns": {
         "cat": "bandwidth",
