@@ -57,7 +57,7 @@ def money(v: float) -> str:
 
 def amount(v: float | None, unit: str) -> str:
     """Betrag in seiner Einheit formatieren."""
-    if v is None:
+    if v is None or not isinstance(v, (int, float)):
         return "–"
     if unit == "USD":
         return money(v)
@@ -289,11 +289,12 @@ def platform_bars(bars: list[dict], color: str, unit: str, avg: float, width=860
     return Markup("".join(out))
 
 
-def balance_area(points: list[tuple], color: str, unit: str, width=860, height=220) -> Markup:
-    """Kontostand-Verlauf als Fläche."""
+def balance_area(points: list[tuple], color: str, unit: str, width=860, height=220, daily=None) -> Markup:
+    """Kontostand-Verlauf als Fläche – mit daily [(datum, betrag)] zusätzlich die Tageseinnahmen als Säulen
+    (eigener Maßstab, rechte Achse), damit man Guthaben und Verdienst pro Tag zusammen sieht."""
     if len(points) < 2:
         return Markup('<p class="muted small">Noch zu wenig Messpunkte für den Verlauf.</p>')
-    pad_l, pad_r, pad_t, pad_b = 56, 10, 14, 26
+    pad_l, pad_r, pad_t, pad_b = 56, (54 if daily else 10), 14, 26
     w, h = width - pad_l - pad_r, height - pad_t - pad_b
     t0, t1 = points[0][0], points[-1][0]
     t1 = t1 if t1 > t0 else t0 + 1
@@ -311,6 +312,25 @@ def balance_area(points: list[tuple], color: str, unit: str, width=860, height=2
         anchor = "start" if k == 0 else "end" if k == 4 else "middle"
         out.append(f'<text x="{X(t):.1f}" y="{height - 8}" class="axis" text-anchor="{anchor}">'
                    f'{dt.datetime.fromtimestamp(t, TZ).strftime("%d.%m.")}</text>')
+    if daily:   # Tageseinnahmen als Säulen im unteren Teil, rechte Achse
+        d0 = dt.datetime.fromtimestamp(t0, TZ).date()
+        days = [(d, v) for d, v in daily if d >= d0]
+        dmax = _nice_max(max((v for _, v in days), default=0))
+        span = max((t1 - t0) / 86400, 1)
+        bw = max(2.0, min(w / span * 0.7, 18))
+        hb = h * 0.42
+        for i in range(3):
+            y = pad_t + h - hb * i / 2
+            out.append(f'<text x="{width - pad_r + 8}" y="{y + 4:.1f}" class="axis daxis">{escape(_short(dmax * i / 2, unit))}</text>')
+        for d, v in days:
+            tm = dt.datetime(d.year, d.month, d.day, 12, tzinfo=TZ).timestamp()
+            x = X(min(max(tm, t0), t1))
+            bh = hb * v / dmax if dmax else 0
+            if v <= 0:
+                continue
+            out.append(f'<rect class="dayb" x="{x - bw / 2:.1f}" y="{pad_t + h - bh:.1f}" width="{bw:.1f}" height="{max(bh, 1.5):.1f}" '
+                       f'rx="{min(3, bw / 2):.1f}" fill="{color}"><title>{escape(d.strftime("%d.%m."))}: '
+                       f'+{escape(amount(v, unit))}</title></rect>')
     line = " ".join(f"{X(t):.1f},{Y(b):.1f}" for t, b in points)
     out.append(f'<polygon points="{X(t0):.1f},{pad_t + h} {line} {X(points[-1][0]):.1f},{pad_t + h}" fill="url(#parea)"/>')
     out.append(f'<polyline points="{line}" fill="none" stroke="{color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>')

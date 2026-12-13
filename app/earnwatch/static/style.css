@@ -1439,3 +1439,7 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .card,.kpi,.mini,.setcard,.pcstat{background-color:color-mix(in srgb,var(--solid) 86%,transparent)!important}
 /* Karten außerhalb des Bildschirms erst zeichnen, wenn man hinscrollt */
 .content>section.card:not(:first-of-type),.content>.devrow,.heatcard{content-visibility:auto;contain-intrinsic-size:auto 420px}
+/* Guthaben-Verlauf: Tageseinnahmen als zarte Säulen hinter der Linie */
+.chart .dayb{opacity:.3;transition:opacity .15s}
+.chart .dayb:hover{opacity:.8}
+.chart .daxis{opacity:.7}

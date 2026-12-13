@@ -115,7 +115,7 @@
 <section class="split">
   <div class="main card">
     <div class="cardhead">
-      <div><h2>{% if p.lifetime %}Summe-Verlauf{% else %}Guthaben-Verlauf{% endif %}</h2><span class="small muted">letzte 90 Tage · Knicke nach unten = Auszahlung</span></div>
+      <div><h2>{% if p.lifetime %}Summe-Verlauf{% else %}Guthaben-Verlauf{% endif %}</h2><span class="small muted">letzte 90 Tage · Linie = Guthaben (links) · Säulen = Tageseinnahmen (rechts) · Knicke nach unten = Auszahlung</span></div>
     </div>
     <div class="chartwrap end">{{ area_svg }}</div>
   </div>

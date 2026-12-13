@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.13.6"
+version: "1.14.0"
 port: 3925
 path: ""
 dependencies: []
@@ -34,4 +34,4 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-desktop.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-iphone.jpg
 releaseNotes: >-
-  IdlePay: paste "Copy as cURL" from the browser – EarnWatch picks out the cookie and the access token itself.
+  Platform pages: the balance chart now also shows daily earnings as bars (own scale on the right). Fix for missing pool values on the DigiByte page.

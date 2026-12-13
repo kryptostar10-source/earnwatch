@@ -404,13 +404,14 @@ def platform_detail(pf: str, view: str = "day", period: str = "week") -> dict:
 
     since = today - dt.timedelta(days=90)
     balance = [(t, b) for t, b in pts if day_of(t) >= since]
+    daily90 = [(since + dt.timedelta(days=i), daily.get(since + dt.timedelta(days=i), 0.0)) for i in range(91)]
     payouts = [x for x in base["_all_payouts"] if x["platform"] == pf]
     cur, prev = p.get(period, 0.0), p.get("prev_" + period, 0.0)
     heat = {today - dt.timedelta(days=i): daily.get(today - dt.timedelta(days=i), 0.0) for i in range(370, -1, -1)}
     return {
         "heat": heat, "streaks": streaks(heat, first),
         "p": p, "bars": bars, "avg": avg, "best": best, "active_days": active_days,
-        "weekday": weekday, "balance": balance, "payouts": payouts[:25],
+        "weekday": weekday, "balance": balance, "daily90": daily90, "payouts": payouts[:25],
         "growth": ((cur / prev - 1) * 100) if prev > 0 else None,
         "since": first, "measurements": len(pts),
     }

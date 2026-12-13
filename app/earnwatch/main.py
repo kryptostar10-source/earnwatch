@@ -750,7 +750,7 @@ async def platform_page(request: Request):
     return render(request, "platform.html", {
         "user": user, "x": det, "p": p, "view": view, "period": period,
         "bars_svg": charts.platform_bars(det["bars"], p["color"], p["unit"], det["avg"]),
-        "area_svg": charts.balance_area(det["balance"], p["color"], p["unit"]),
+        "area_svg": charts.balance_area(det["balance"], p["color"], p["unit"], height=450, daily=det["daily90"]),
         "wd_svg": charts.weekday_bars(det["weekday"], p["color"], p["unit"]),
         "heat_svg": charts.heatmap(det["heat"], p["unit"]),
         "miners_svg": charts.miners(p["info"].get("rigs", []), color=PLATFORMS[pf]["color"])
