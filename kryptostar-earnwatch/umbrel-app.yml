@@ -31,10 +31,7 @@ submission: https://github.com/kryptostar10-source/earnwatch
 repo: https://github.com/kryptostar10-source/earnwatch
 support: https://github.com/kryptostar10-source/earnwatch/issues
 gallery:
-  - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/uebersicht-liquid-glass.jpg
-  - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/uebersicht-frost.jpg
-  - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/uebersicht-peach.jpg
-  - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/uebersicht-dot.jpg
-  - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/plattform-seite.jpg
+  - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-desktop.jpg
+  - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-iphone.jpg
 releaseNotes: >-
   IdlePay: paste "Copy as cURL" from the browser – EarnWatch picks out the cookie and the access token itself.

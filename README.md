@@ -1,27 +1,77 @@
-# EarnWatch – all your passive income in one place
+<div align="center">
+
+# 📈 EarnWatch
+
+**All your passive income in one place – self-hosted, private and secure.**
+
+[![Docker image](https://img.shields.io/badge/docker-ghcr.io-2496ED?logo=docker&logoColor=white)](https://github.com/kryptostar10-source/earnwatch/pkgs/container/earnwatch)
+[![Umbrel](https://img.shields.io/badge/Umbrel-community%20app-5351FB)](#install-on-umbrel)
+![Self-hosted](https://img.shields.io/badge/self--hosted-100%25-22c55e)
+![Platforms](https://img.shields.io/badge/platforms-13-f59e0b)
 
 🇬🇧 **English** · 🇩🇪 [Deutsch](README.de.md)
 
-EarnWatch is a secure, self-hosted dashboard for your home server (for example Proxmox with Docker).
-It regularly checks your balances on Honeygain, EarnApp, Grass, Bytelixir, Pawns.app, Earn.fm,
-Wipter and Duino-Coin and shows what you earn **today, this week, this month and this year** –
-on your PC, on your iPhone and, if you like, on the go.
+<img src="docs/screenshots/earnwatch-desktop.jpg" alt="EarnWatch dashboard in the Liquid Glass style" width="100%">
 
-![EarnWatch dashboard in the Liquid Glass style](docs/screenshots/uebersicht-liquid-glass.jpg)
+</div>
 
-> All screenshots show **sample data**. The user interface is currently in **German**.
+EarnWatch runs on your own home server (Proxmox, any Docker host or Umbrel), checks your balances on bandwidth-sharing
+apps and mining pools and shows what you earn **today, this week, this month and this year** – on your PC, your iPhone
+and on the go via Tailscale. Your logins never leave your server, and they are stored encrypted.
+
+> Screenshots show **sample data**. The interface is in **German**.
+
+---
+
+## ✨ Highlights
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**💰 Earnings at a glance**<br>
+Today / week / month / year, a live balance counter, monthly forecast, stacked daily chart and
+a breakdown per platform. Payouts are detected automatically.
+
+**⛏️ Mining**<br>
+Duino-Coin, DigiByte (HMPool) and unMineable in one compact card: miners online, hash rate, balance.
+
+**🖥️ Your computers, live**<br>
+Small agents for **Windows, Linux and Raspberry Pi** report CPU, RAM, network, power use and which earn
+apps are running – every second, signed, also from other networks via Tailscale.
+
+</td>
+<td width="50%" valign="top">
+
+**⚡ Electricity vs. earnings**<br>
+Watts live, kWh per day, costs at your electricity price – and whether a device actually pays off.
+
+**🎨 Six styles**<br>
+Liquid Glass, Dot, Frost, Peach, Folio and a macOS-like Desktop with dock and wallpapers. Light and dark.
+
+**🔒 Secure by default**<br>
+2FA or Face ID / passkey, encrypted credentials, strict security headers, signed agents,
+read-only mirror for a second server, nightly backups.
+
+</td>
+</tr>
+</table>
+
+<div align="center">
+<img src="docs/screenshots/earnwatch-iphone.jpg" alt="EarnWatch on the iPhone: dashboard, platform page and computer page" width="100%">
+</div>
 
 ---
 
 ## Contents
 
-1. [Preview](#preview)
-2. [Features](#features)
-3. [Requirements](#requirements)
-4. [Install on Umbrel](#install-on-umbrel)
-5. [Installation step by step](#installation-step-by-step)
-6. [First login](#first-login)
-7. [Adding your platforms](#adding-your-platforms)
+1. [Supported platforms](#supported-platforms)
+2. [Requirements](#requirements)
+3. [Install on Umbrel](#install-on-umbrel)
+4. [Installation step by step](#installation-step-by-step)
+5. [First login](#first-login)
+6. [Adding your platforms](#adding-your-platforms)
+7. [Monitoring your computers](#monitoring-your-computers)
 8. [Choosing a style](#choosing-a-style)
 9. [Using it on your iPhone](#using-it-on-your-iphone)
 10. [Remote access with Tailscale](#remote-access-with-tailscale)
@@ -33,90 +83,24 @@ on your PC, on your iPhone and, if you like, on the go.
 
 ---
 
-## Preview
+## Supported platforms
 
-### Four styles to choose from
-
-**Liquid Glass** – colourful glass panels (default)
-
-![Liquid Glass style](docs/screenshots/uebersicht-liquid-glass.jpg)
-
-**Dot** – black and white with a red accent and a dot grid
-
-![Dot style](docs/screenshots/uebersicht-dot.jpg)
-
-**Frost** – light frosted glass with a welcome bar, floating icon rail, donut chart, smooth line chart and a floating menu bar
-
-![Frost style](docs/screenshots/uebersicht-frost.jpg)
-
-![Frost line chart and floating menu bar](docs/screenshots/frost-linien-grafik.jpg)
-
-**Peach** – warm apricot with ribbed shapes, one big cream glass panel, mini curves and coloured percentages
-
-![Peach style](docs/screenshots/uebersicht-peach.jpg)
-
-Liquid Glass and Dot come in light and dark (automatic like your device, or fixed):
-
-![Liquid Glass in light mode](docs/screenshots/uebersicht-hell.jpg)
-
-### On the iPhone
-
-![EarnWatch on the iPhone: Liquid Glass, Dot, Frost and Peach](docs/screenshots/iphone-stile.jpg)
-
-### A page for every platform
-
-Tap a platform to open its own page with a chart, balance history, best weekdays, devices and payouts.
-
-![Platform detail page](docs/screenshots/plattform-seite.jpg)
-
-### Achievements, settings, containers, login
-
-![Achievements](docs/screenshots/erfolge.jpg)
-
-<p>
-  <img src="docs/screenshots/einstellungen-stil.jpg" alt="Settings with style selection" width="49%">
-  <img src="docs/screenshots/container.jpg" alt="Container overview" width="49%">
-</p>
-
-![Login page](docs/screenshots/login.jpg)
-
-<details>
-<summary>Show the full dashboard page</summary>
-
-![Full dashboard page](docs/screenshots/ganze-seite.jpg)
-
-</details>
-
----
-
-## Features
-
-**Platforms**
-
-| Platform | What you see | What EarnWatch needs |
+| | Platform | What EarnWatch needs |
 |---|---|---|
-| Honeygain | Balance in $, devices online, last 30 days | Email + password |
-| Honeygain JumpTask | Shown separately from Honeygain | Uses your Honeygain login |
-| EarnApp | Balance in $, devices online | Browser cookie `oauth-refresh-token` |
-| Grass | Points, devices online | Token from your browser |
-| Bytelixir | Balance in $ | Browser cookie `remember_web_…` |
-| Pawns.app | Balance in $, devices online | Email + password |
-| Earn.fm | Balance in $ | Email + password |
-| Wipter | Balance in $ | You enter it yourself (no API) |
-| Duino-Coin | DUCO + value in $, your miners (e.g. ESP32) | Username only |
+| 🌐 | **Honeygain** (+ JumpTask) | Email + password |
+| 🌐 | **EarnApp** | Browser cookie `oauth-refresh-token` |
+| 🌐 | **Pawns.app** | Email + password |
+| 🌐 | **Earn.fm** | Email + password |
+| 🌐 | **Grass** | Token from your browser |
+| 🌐 | **Bytelixir** | Browser cookie `remember_web_…` |
+| 🌐 | **Bitping** | Email + password (or token) |
+| 🌐 | **IdlePay** | Browser session ("Copy as cURL") |
+| 🌐 | **Wipter** | You enter the balance yourself |
+| ⛏️ | **Duino-Coin** | Username only |
+| ⛏️ | **DigiByte (HMPool)** | Wallet address only |
+| ⛏️ | **unMineable** | Coin + wallet address |
 
-**What it does**
-
-- Earnings for **today / week / month / year / total**, chart by days, weeks, months or years
-- **Live counter** on your balance (projected from your 7-day average)
-- **"Your year" calendar** with streak and record, **achievements** to unlock
-- Detects **payouts** automatically (small provider corrections are not counted as payouts) and shows a **monthly forecast**
-- **Four styles** (Liquid Glass, Dot, Frost, Peach), **light/dark**, **euro** with the daily ECB exchange rate
-- **Phone notifications** (ntfy or Telegram), **iPhone widget**, installable as an **app** on your home screen
-- **Login with 2FA** (QR code) or **Face ID / passkey**
-- **Container watchdog**: lists all Docker containers and restarts crashed EarnWatch containers
-- Optionally runs **Honeygain, EarnApp, Pawns and Earn.fm** as containers – isolated from your home network
-- **Nightly backups** and **automatic updates**
+🌐 = Bandwidth Sharing · ⛏️ = Mining. Platforms you don't use can be **hidden** with one click.
 
 ---
 
@@ -222,8 +206,6 @@ You need the **setup token** (*Einrichtungs-Token*) for your first login. It is 
    (Settings → Two-factor login → Set up with QR code) using Google/Microsoft Authenticator, Aegis, 2FAS, …
    Keep the 8 recovery codes somewhere safe.
 
-![Login page](docs/screenshots/login.jpg)
-
 ---
 
 ## Adding your platforms
@@ -284,8 +266,45 @@ If there is no `remember_web_…` cookie, you logged in without the "Remember Me
   (e.g. ESP32) with their hash rate.
 </details>
 
+<details>
+<summary><b>Bitping, IdlePay</b></summary>
+
+- **Bitping:** email and password from app.bitping.com. If you use 2FA or Google sign-in, paste the token instead.
+- **IdlePay** asks for a verification check (captcha) when signing in, so EarnWatch uses your browser session:
+  log in on app.idlepay.io → **F12** → **Network** → reload → right-click the `overview` request →
+  **Copy → Copy as cURL (bash)** → paste everything into EarnWatch. Treat it like a password.
+</details>
+
+<details>
+<summary><b>DigiByte (HMPool), unMineable</b> – mining pools</summary>
+
+- **DigiByte:** your DGB wallet address from digi.hmpool.io – the data is public, no password.
+- **unMineable:** the coin (e.g. SHIB, DOGE) and your wallet address, exactly as in your miner
+  (`COIN:ADDRESS.WORKER`). You can also paste the whole miner line.
+</details>
+
 > Daily earnings are calculated from the difference between two fetches, so the chart fills up over the first
 > few hours. Honeygain brings its last 30 days right away.
+
+---
+
+## Monitoring your computers
+
+**Einstellungen → Rechner** (Settings → Computers): enter a name, pick **Windows, Linux or Raspberry Pi** and click
+**Rechner hinzufügen**. EarnWatch shows a one-time command:
+
+- **Windows:** paste it into a normal PowerShell (no admin needed). The agent starts with Windows and runs hidden.
+- **Linux / Raspberry Pi:** paste it into a terminal (or via SSH) and enter your `sudo` password once. It installs a
+  small systemd service that runs as its own unprivileged user and needs only `python3`.
+
+The computer then reports CPU, RAM, download/upload, power and the running earn apps every second.
+Each computer has its own key; every report is signed.
+
+**Computer in another network?** It only needs to *reach* EarnWatch. Install Tailscale on that computer and on your
+server and enter the server's Tailscale address (e.g. `http://100.x.y.z:8080`) in the "Adresse" field when adding it.
+
+**Power use** is measured where Windows or the CPU provides it, otherwise estimated from CPU load. For accurate numbers,
+read the idle and full-load watts once from a plug-in power meter and enter them on the computer's page.
 
 ---
 
@@ -293,9 +312,7 @@ If there is no `remember_web_…` cookie, you logged in without the "Remember Me
 
 **Einstellungen → Allgemein** (Settings → General)
 
-![Style selection in the settings](docs/screenshots/einstellungen-stil.jpg)
-
-- **Stil** (style): Liquid Glass, Dot, Frost or Peach
+- **Stil** (style): Liquid Glass, Dot, Frost, Peach, Folio or Desktop (macOS-like, with dock and wallpapers)
 - **Design (hell/dunkel)** (light/dark): automatic like your iPhone/PC, always light or always dark
   (Frost and Peach are always light)
 - **Währung** (currency): US dollar or euro (the rate comes automatically every day from the European Central Bank)
