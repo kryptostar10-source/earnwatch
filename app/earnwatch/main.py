@@ -987,7 +987,7 @@ async def _mirror_settings(request: Request, user, form, what: str):
     auth.throttle.success(f"mirror:{user['id']}")
     if what == "mirror_src":
         proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
-        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+        host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
         link = mirror.create_source_link(f"{'https' if proto == 'https' else 'http'}://{host}")
         notify.send("security", "🪞 Spiegel-Schlüssel erstellt",
                     f"{user['username']} hat einen Spiegel-Link erstellt. Damit kann eine andere EarnWatch-Installation deine Kontostände lesen.",
@@ -1153,12 +1153,13 @@ async def settings_save(request: Request):
             flash(request, str(e), "err")
             return redirect("/settings#rechner")
         proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
-        host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+        host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
         base = base_in or f"{'https' if proto == 'https' else 'http'}://{host}"
         # Die Adresse landet in einem Befehl, den du ins Terminal/PowerShell kopierst: nur saubere Zeichen zulassen
         if not re.fullmatch(r"https?://(?:[A-Za-z0-9.\-]{1,200}|\[[0-9A-Fa-f:]{2,45}\])(?::\d{1,5})?", base):
             agents.delete(aid)
-            flash(request, "Die Adresse von EarnWatch sieht ungewöhnlich aus – bitte im Feld „Adresse“ selbst eintragen.", "err")
+            flash(request, f"Rechner nicht angelegt: Die Adresse „{base[:60]}“ kann ich nicht in den Befehl übernehmen – bitte im "
+                  "Feld „Adresse von EarnWatch“ selbst eintragen, z. B. http://192.168.1.20:8080 oder deine Tailscale-Adresse.", "err")
             return redirect("/settings#rechner")
         notify.send("security", "🖥️ Rechner hinzugefügt", f"{user['username']} hat einen Rechner-Agenten angelegt.", priority=2, tags=["computer"])
         linux = os_kind in ("linux", "pi")
@@ -1216,7 +1217,7 @@ async def settings_save(request: Request):
             db.set_setting("widget_token_ts", str(int(time.time())))
             notify.send("security", "📱 Widget-Schlüssel erstellt",
                         f"Für EarnWatch wurde ein neuer Widget-Schlüssel erzeugt ({user['username']}).", priority=3, tags=["iphone"])
-            host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+            host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
             return render(request, "widget.html", {"user": user, "token": token,
                                                     "api_url": f"https://{host}/api/widget"})
         return redirect("/settings#widget")

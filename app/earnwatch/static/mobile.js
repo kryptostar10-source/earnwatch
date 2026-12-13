@@ -67,5 +67,15 @@
     if (scroll) setTimeout(function () { t.scrollIntoView({ block: "start" }); }, 30);
   }
   reveal(hash, true);
+  // Meldung (z. B. Fehler beim Hinzufügen eines Rechners) auch direkt im geöffneten Bereich zeigen –
+  // die Seite springt dorthin, die Meldung oben würde man sonst nicht sehen
+  var top = document.querySelector(".content > .flash:not(.busy)");
+  var target = hash && document.getElementById(hash);
+  if (top && target && target.classList.contains("setcard")) {
+    var copy = top.cloneNode(true);
+    copy.classList.add("inline");
+    var head = target.querySelector(":scope > header");
+    if (head && head.nextSibling) target.insertBefore(copy, head.nextSibling); else target.appendChild(copy);
+  }
   window.addEventListener("hashchange", function () { reveal(decodeURIComponent(location.hash.slice(1)), true); });
 })();

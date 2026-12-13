@@ -1443,3 +1443,4 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .chart .dayb{opacity:.3;transition:opacity .15s}
 .chart .dayb:hover{opacity:.8}
 .chart .daxis{opacity:.7}
+.setcard > .flash.inline{margin:10px 0 12px}
