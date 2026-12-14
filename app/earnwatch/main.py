@@ -301,6 +301,38 @@ def forbidden():
 # --------------------------------------------------------------------------
 # Abruf-Logik
 # --------------------------------------------------------------------------
+def _count_duco_shares(info: dict) -> None:
+    """Duino-Coin zählt Shares nur ab Miner-Start. EarnWatch merkt sich den letzten Stand je Miner-Thread und
+    addiert nur, was dazugekommen ist (nach einem Neustart wieder ab 0) – so entsteht eine dauerhafte Summe
+    und ein Zähler pro Tag. Ergebnis steht in info["shares"]."""
+    raw = info.pop("shares_raw", {}) or {}
+    try:
+        st = json.loads(db.get_setting("duco_shares", "{}"))
+    except ValueError:
+        st = {}
+    last = st.get("last") or {}
+    days = st.get("days") or {}
+    today = time.strftime("%Y-%m-%d")
+    new = 0
+    for k, acc in raw.items():
+        prev = last.get(k)
+        if prev is None:
+            new += 0 if st else 0          # erster Abruf: nur merken, nichts doppelt zählen
+        elif acc >= prev:
+            new += acc - prev
+        else:
+            new += acc                      # Miner neu gestartet
+    days[today] = days.get(today, 0) + new
+    days = {d: days[d] for d in sorted(days)[-60:]}
+    total = int(st.get("total", 0)) + new
+    since = st.get("since") or today
+    db.set_setting("duco_shares", json.dumps({"last": raw, "days": days, "total": total, "since": since}))
+    week = sum(v for d, v in days.items() if d >= time.strftime("%Y-%m-%d", time.localtime(time.time() - 6 * 86400)))
+    info["shares"] = {"today": days.get(today, 0), "week": week, "total": total, "since": since,
+                      "days": [[d, days.get(d, 0)] for d in
+                               (time.strftime("%Y-%m-%d", time.localtime(time.time() - i * 86400)) for i in range(13, -1, -1))]}
+
+
 async def collect_all(only: str | None = None) -> list:
     """Alle Plattformen abrufen – oder mit only nur eine (z. B. direkt nach dem Speichern eines Zugangs)."""
     results = []
@@ -349,6 +381,8 @@ async def collect_all(only: str | None = None) -> list:
                     db.add_run(res.platform, True, None)
                     if res.price_usd:
                         db.set_setting(f"price_{res.platform}", str(res.price_usd))
+                    if res.platform == "duinocoin":
+                        _count_duco_shares(res.info)
                     db.set_setting(f"info_{res.platform}", json.dumps(res.info))
                     if res.new_creds:
                         db.save_credentials(res.platform, res.new_creds)
@@ -750,6 +784,8 @@ async def platform_page(request: Request):
     return render(request, "platform.html", {
         "user": user, "x": det, "p": p, "view": view, "period": period,
         "bars_svg": charts.platform_bars(det["bars"], p["color"], p["unit"], det["avg"]),
+        "shares_svg": charts.count_bars(p["info"].get("shares", {}).get("days", []), "#f59e0b")
+                      if pf == "duinocoin" and p["configured"] else None,
         "area_svg": charts.balance_area(det["balance"], p["color"], p["unit"], height=450, daily=det["daily90"]),
         "wd_svg": charts.weekday_bars(det["weekday"], p["color"], p["unit"]),
         "heat_svg": charts.heatmap(det["heat"], p["unit"]),

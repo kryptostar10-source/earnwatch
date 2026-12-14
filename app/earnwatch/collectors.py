@@ -459,6 +459,13 @@ DUCO_API = "https://server.duinocoin.com"
 _USER_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
 
 
+def _num_or0(v) -> float:
+    try:
+        return max(float(v), 0.0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
 def collect_duinocoin(creds: dict) -> Result:
     user = creds.get("username", "").strip()
     if not _USER_RE.match(user):
@@ -485,12 +492,25 @@ def collect_duinocoin(creds: dict) -> Result:
         except CollectError:
             pass
         rigs = []
-        for m in miners[:24]:
+        shares = {}   # Shares je Miner-Thread (zählen ab Miner-Start, EarnWatch summiert sie dauerhaft auf)
+        groups: dict[str, dict] = {}
+        for m in miners[:200]:
             name = str(m.get("identifier") or m.get("software") or "Miner")[:24]
-            rigs.append({"name": name, "hashrate": float(m.get("hashrate") or 0)})
+            acc, rej = int(_num_or0(m.get("accepted"))), int(_num_or0(m.get("rejected")))
+            key = f"{name}|{str(m.get('threadid') or '')[:16]}|{str(m.get('software') or '')[:20]}"
+            shares[key[:64]] = acc
+            g = groups.setdefault(name, {"name": name, "hashrate": 0.0, "accepted": 0, "rejected": 0, "threads": 0})
+            g["hashrate"] += float(m.get("hashrate") or 0)
+            g["accepted"] += acc
+            g["rejected"] += rej
+            g["threads"] += 1
+        rigs = sorted(groups.values(), key=lambda g: -g["hashrate"])[:24]
+        acc_now = sum(g["accepted"] for g in rigs)
+        rej_now = sum(g["rejected"] for g in rigs)
         return Result("duinocoin", round(float(bal), 6), price_usd=price,
                       info={"miner": len(miners), "hashrate": hashrate, "rigs": rigs,
-                            "geraete": len(miners), "online": len(miners)})
+                            "geraete": len(rigs), "online": len(rigs),
+                            "acc_now": acc_now, "rej_now": rej_now, "shares_raw": shares})
     except CollectError as e:
         return Result("duinocoin", None, str(e))
 

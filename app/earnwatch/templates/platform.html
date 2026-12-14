@@ -140,12 +140,37 @@
 
 {% if x.since %}{{ heatcard(heat_svg, x.streaks, p.id) }}{% endif %}
 
-{% if miners_svg %}{% if p.id in ('digibyte', 'unmineable') %}<div class="grid2 minergrid">{% endif %}
+{% if miners_svg %}{% if p.id in ('digibyte', 'unmineable', 'duinocoin') %}<div class="grid2 minergrid">{% endif %}
 <section class="card sm">
   <div class="cardhead"><h2>Miner</h2><span class="pill {{ 'dgb' if p.id == 'digibyte' else 'unm' if p.id == 'unmineable' else 'duco' }}">{{ p.info.miner|default(0) }}{% if p.info.geraete is defined and p.id in ('digibyte', 'unmineable') %} / {{ p.info.geraete }}{% endif %} online</span></div>
   <p class="minerhead"><b class="mono">{{ hashfmt(p.info.hashrate) }}</b> <span class="muted small">gesamt</span></p>
   {{ miners_svg }}
 </section>
+{% if p.id == 'duinocoin' %}{% set sh = p.info.shares|default({}) %}{% set acc = p.info.acc_now|default(0) %}{% set rej = p.info.rej_now|default(0) %}
+<section class="card sm sharecard">
+  <div class="cardhead"><h2>Shares</h2>
+    {% if acc + rej %}<span class="pill {{ 'ok' if acc / (acc + rej) >= 0.95 else 'err' }}">✓ {{ '%.1f'|format(100 * acc / (acc + rej))|replace('.', ',') }} % angenommen</span>{% endif %}</div>
+  <dl class="sharestats">
+    <div><dt>Heute</dt><dd>{{ '{:,}'.format(sh.today|default(0))|replace(',', '.') }}</dd></div>
+    <div><dt>7 Tage</dt><dd>{{ '{:,}'.format(sh.week|default(0))|replace(',', '.') }}</dd></div>
+    <div><dt>Gesamt</dt><dd>{{ '{:,}'.format(sh.total|default(0))|replace(',', '.') }}<small>seit {{ (sh.since|default(''))[8:10] }}.{{ (sh.since|default(''))[5:7] }}.</small></dd></div>
+  </dl>
+  {% if shares_svg %}{{ shares_svg }}{% endif %}
+  {% if p.info.rigs %}
+  <table class="sharetable">
+    <thead><tr><th>Miner</th><th>Hashrate</th><th>angenommen</th><th>abgelehnt</th></tr></thead>
+    <tbody>{% for r in p.info.rigs %}<tr><td>{{ r.name }}{% if r.threads|default(1) > 1 %} <span class="muted small">· {{ r.threads }} Threads</span>{% endif %}</td>
+      <td class="mono">{{ hashfmt(r.hashrate) }}</td><td class="mono">{{ '{:,}'.format(r.accepted|default(0))|replace(',', '.') }}</td>
+      <td class="mono {{ 'bad' if r.rejected|default(0) else 'muted' }}">{{ '{:,}'.format(r.rejected|default(0))|replace(',', '.') }}</td></tr>{% endfor %}</tbody>
+    {% if p.info.rigs|length > 1 %}{% set ta = p.info.rigs|sum(attribute='accepted') %}{% set tr = p.info.rigs|sum(attribute='rejected') %}
+    <tfoot><tr><td>Alle zusammen <span class="muted small">· {{ p.info.miner|default(0) }} Threads</span></td><td class="mono">{{ hashfmt(p.info.rigs|sum(attribute='hashrate')) }}</td>
+      <td class="mono">{{ '{:,}'.format(ta)|replace(',', '.') }}</td><td class="mono {{ 'bad' if tr else 'muted' }}">{{ '{:,}'.format(tr)|replace(',', '.') }}</td></tr></tfoot>{% endif %}
+  </table>
+  <p class="hint">„Heute“, „7 Tage“ und „Gesamt“ zählt EarnWatch selbst mit (bei jedem Abruf). Die Tabelle zeigt die Shares seit dem letzten Start des jeweiligen Miners – wie in Docker.</p>
+  {% endif %}
+</section>
+{% endif %}
+{% if p.id == 'duinocoin' %}</div>{% endif %}
 {% endif %}
 
 {% if p.id == 'grass' and p.info.diag is defined %}{% set g = p.info.diag %}

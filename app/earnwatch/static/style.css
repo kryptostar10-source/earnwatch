@@ -1444,3 +1444,24 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .chart .dayb:hover{opacity:.8}
 .chart .daxis{opacity:.7}
 .setcard > .flash.inline{margin:10px 0 12px}
+/* Duino-Coin: Shares */
+.sharecard{display:grid;gap:12px;align-content:start}
+.sharestats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0}
+.sharestats div{padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.08)}
+.sharestats dt{font-size:11.5px;opacity:.65}
+.sharestats dd{margin:3px 0 0;font-weight:700;font-size:20px;font-variant-numeric:tabular-nums;display:grid}
+.sharestats dd small{font-weight:500;font-size:11.5px;opacity:.6}
+.cntbars{width:100%;height:auto;display:block}
+.cntbars rect{opacity:.4}.cntbars rect.today{opacity:1}
+.cntbars text{font-size:10px;fill:currentColor;opacity:.55}
+.sharetable{width:100%;border-collapse:collapse;font-size:13px}
+.sharetable th{text-align:left;font-weight:600;font-size:11.5px;opacity:.6;padding:4px 6px}
+.sharetable td{padding:7px 6px;border-top:1px solid rgba(127,127,127,.14)}
+.sharetable td.bad{color:#dc2626}
+@media (max-width:760px){.sharestats dd{font-size:17px}.sharetable th:nth-child(2),.sharetable td:nth-child(2){display:none}}
+.mrow .mshares{display:none}
+@media (max-width:760px){.mrow .mshares{display:block}}
+.sharecard .hint{font-size:12px;line-height:1.45;opacity:.7;margin:0}
+.sharetable tfoot td{font-weight:700;border-top:2px solid currentColor;border-top-color:rgba(128,128,128,.35);border-bottom:0}
+.mrow .mshares{white-space:normal;overflow:visible;text-overflow:clip}
+.mrow .mshares .mstot{display:block}

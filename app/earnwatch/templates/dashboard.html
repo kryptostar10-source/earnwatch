@@ -207,7 +207,7 @@
 </section>
 
 {% set mines = [] %}
-{% if duino and duino.configured %}{% set _ = mines.append({'id': 'duinocoin', 'name': 'Duino-Coin', 'p': duino, 'on': duino.info.miner|default(0), 'all': duino.info.miner|default(0), 'hr': duino.info.hashrate|default(0), 'unit': 'DUCO'}) %}{% endif %}
+{% if duino and duino.configured %}{% set _ = mines.append({'id': 'duinocoin', 'name': 'Duino-Coin', 'p': duino, 'on': duino.info.miner|default(0), 'all': duino.info.miner|default(0), 'hr': duino.info.hashrate|default(0), 'unit': 'DUCO', 'shares': (duino.info.shares|default({})).today, 'stotal': (duino.info.shares|default({})).total}) %}{% endif %}
 {% if dgb %}{% set _ = mines.append({'id': 'digibyte', 'name': 'DigiByte', 'p': dgb, 'on': dgb.info.online|default(0), 'all': dgb.info.geraete|default(0), 'hr': dgb.info.hashrate|default(0), 'unit': 'DGB'}) %}{% endif %}
 {% if unm %}{% set _ = mines.append({'id': 'unmineable', 'name': 'unMineable', 'p': unm, 'on': unm.info.online|default(0), 'all': unm.info.geraete|default(0), 'hr': unm.info.hashrate|default(0), 'unit': unm.unit}) %}{% endif %}
 {% if mines %}
@@ -218,8 +218,8 @@
     {% for m in mines %}
     <a class="mrow" href="/p/{{ m.id }}">
       <span class="badge" data-pf="{{ m.id }}">{{ m.p.short|default(m.name[:2]) }}</span>
-      <span class="mname"><b>{{ m.name }}</b><span class="muted small"><i class="mdot{% if m.on %} on{% endif %}"></i>{{ m.on }}{% if m.all and m.all != m.on %} / {{ m.all }}{% endif %} online</span></span>
-      <span class="mhash"><b>{{ hashfmt(m.hr) }}</b><span class="muted small">Hashrate</span></span>
+      <span class="mname"><b>{{ m.name }}</b><span class="muted small"><i class="mdot{% if m.on %} on{% endif %}"></i>{{ m.on }}{% if m.all and m.all != m.on %} / {{ m.all }}{% endif %} online</span>{% if m.shares is defined and m.shares is not none %}<span class="muted small mshares">✓ {{ '{:,}'.format(m.shares)|replace(',', '.') }} Shares heute{% if m.stotal %}<span class="mstot">Σ {{ '{:,}'.format(m.stotal)|replace(',', '.') }} gesamt</span>{% endif %}</span>{% endif %}</span>
+      <span class="mhash"><b>{{ hashfmt(m.hr) }}</b><span class="muted small">{% if m.shares is defined and m.shares is not none %}✓ {{ '{:,}'.format(m.shares)|replace(',', '.') }} Shares heute{% if m.stotal %} · {{ '{:,}'.format(m.stotal)|replace(',', '.') }} gesamt{% endif %}{% else %}Hashrate{% endif %}</span></span>
       <span class="mbal"><b>{{ amount(m.p.balance, m.unit) }}</b><span class="muted small">{% if m.p.fac %}≈ {{ money((m.p.balance or 0) * m.p.fac) }}{% else %}Guthaben{% endif %}</span></span>
     </a>
     {% endfor %}

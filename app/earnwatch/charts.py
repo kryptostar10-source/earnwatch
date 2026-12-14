@@ -586,3 +586,24 @@ def kwh_bars(days: list, width=560, height=120) -> Markup:
             out.append(f'<text x="{x + bw / 2:.1f}" y="{height + 14}" text-anchor="middle">{escape(d[8:10] + "." + d[5:7] + ".")}</text>')
     out.append("</svg>")
     return Markup("".join(out))
+
+
+def count_bars(days: list, color: str = "#f59e0b", width=560, height=110) -> Markup:
+    """Kleine Säulen: Anzahl pro Tag (z. B. Shares), heute hervorgehoben, Zahl im Tooltip."""
+    if not days:
+        return Markup("")
+    top = max([v for _, v in days] + [1])
+    n = len(days)
+    gap = 6
+    bw = (width - gap * (n - 1)) / n
+    out = [f'<svg class="cntbars" viewBox="0 0 {width} {height + 18}" role="img" aria-label="Shares pro Tag">']
+    for i, (d, v) in enumerate(days):
+        h = max(2.0, v / top * (height - 4)) if v > 0 else 2.0
+        x = i * (bw + gap)
+        out.append(f'<rect class="{"today" if i == n - 1 else ""}" x="{x:.1f}" y="{height - h:.1f}" width="{bw:.1f}" height="{h:.1f}" '
+                   f'rx="4" fill="{escape(color)}"><title>{escape(d[8:10] + "." + d[5:7] + ".")}: {int(v):,} Shares'
+                   f'</title></rect>'.replace(",", "."))
+        if i % 2 == (n - 1) % 2:
+            out.append(f'<text x="{x + bw / 2:.1f}" y="{height + 14}" text-anchor="middle">{escape(d[8:10] + "." + d[5:7] + ".")}</text>')
+    out.append("</svg>")
+    return Markup("".join(out))
