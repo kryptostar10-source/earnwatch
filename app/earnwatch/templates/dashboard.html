@@ -216,10 +216,10 @@
   <section class="card sm minecard">
     <div class="cardhead"><h2>Mining</h2><span class="muted small">{{ mines|sum(attribute='on') }} Miner online</span></div>
     {% for m in mines %}
-    <a class="mrow" href="/p/{{ m.id }}">
+    <a class="mrow" href="/p/{{ m.id }}"{% if m.id == 'duinocoin' %} data-duco{% endif %}>
       <span class="badge" data-pf="{{ m.id }}">{{ m.p.short|default(m.name[:2]) }}</span>
-      <span class="mname"><b>{{ m.name }}</b><span class="muted small"><i class="mdot{% if m.on %} on{% endif %}"></i>{{ m.on }}{% if m.all and m.all != m.on %} / {{ m.all }}{% endif %} online</span>{% if m.shares is defined and m.shares is not none %}<span class="muted small mshares">✓ {{ '{:,}'.format(m.shares)|replace(',', '.') }} Shares heute{% if m.stotal %}<span class="mstot">Σ {{ '{:,}'.format(m.stotal)|replace(',', '.') }} gesamt</span>{% endif %}</span>{% endif %}</span>
-      <span class="mhash"><b>{{ hashfmt(m.hr) }}</b><span class="muted small">{% if m.shares is defined and m.shares is not none %}✓ {{ '{:,}'.format(m.shares)|replace(',', '.') }} Shares heute{% if m.stotal %} · {{ '{:,}'.format(m.stotal)|replace(',', '.') }} gesamt{% endif %}{% else %}Hashrate{% endif %}</span></span>
+      <span class="mname"><b>{{ m.name }}</b><span class="muted small"><i class="mdot{% if m.on %} on{% endif %}"></i>{{ m.on }}{% if m.all and m.all != m.on %} / {{ m.all }}{% endif %} online</span>{% if m.shares is defined and m.shares is not none %}<span class="muted small mshares">✓ <span data-d="today">{{ '{:,}'.format(m.shares)|replace(',', '.') }}</span> Shares heute<span class="mstot">Σ <span data-d="total">{{ '{:,}'.format(m.stotal or 0)|replace(',', '.') }}</span> gesamt</span></span>{% endif %}</span>
+      <span class="mhash"><b{% if m.id == 'duinocoin' %} data-d="hr"{% endif %}>{{ hashfmt(m.hr) }}</b><span class="muted small">{% if m.shares is defined and m.shares is not none %}✓ <span data-d="today">{{ '{:,}'.format(m.shares)|replace(',', '.') }}</span> Shares heute · <span data-d="total">{{ '{:,}'.format(m.stotal or 0)|replace(',', '.') }}</span> gesamt{% else %}Hashrate{% endif %}</span></span>
       <span class="mbal"><b>{{ amount(m.p.balance, m.unit) }}</b><span class="muted small">{% if m.p.fac %}≈ {{ money((m.p.balance or 0) * m.p.fac) }}{% else %}Guthaben{% endif %}</span></span>
     </a>
     {% endfor %}

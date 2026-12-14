@@ -301,7 +301,15 @@ def forbidden():
 # --------------------------------------------------------------------------
 # Abruf-Logik
 # --------------------------------------------------------------------------
+_duco_count_lock = __import__("threading").Lock()
+
+
 def _count_duco_shares(info: dict) -> None:
+    with _duco_count_lock:
+        _count_duco_shares_locked(info)
+
+
+def _count_duco_shares_locked(info: dict) -> None:
     """Duino-Coin zählt Shares nur ab Miner-Start. EarnWatch merkt sich den letzten Stand je Miner-Thread und
     addiert nur, was dazugekommen ist (nach einem Neustart wieder ab 0) – so entsteht eine dauerhafte Summe
     und ein Zähler pro Tag. Ergebnis steht in info["shares"]."""
@@ -1545,6 +1553,64 @@ async def api_pcs(request: Request):
     return JSONResponse(await run_in_threadpool(agents.live), headers={"cache-control": "no-store"})
 
 
+# Live-Shares (Duino-Coin): die Seite fragt jede Sekunde, EarnWatch fragt Duino-Coin höchstens alle 5 s
+# (für alle offenen Seiten zusammen) – sonst sperrt der Duino-Server die IP wegen zu vieler Anfragen.
+DUCO_LIVE_MIN = 5.0
+_duco_live = {"ts": 0.0, "data": None}
+_duco_live_lock = asyncio.Lock()
+
+
+def _fmt_int(n) -> str:
+    return f"{int(n or 0):,}".replace(",", ".")
+
+
+def _duco_live_payload(info: dict, balance) -> dict:
+    sh = info.get("shares") or {}
+    acc, rej = int(info.get("acc_now") or 0), int(info.get("rej_now") or 0)
+    rate = (100.0 * acc / (acc + rej)) if acc + rej else None
+    rigs = [{"name": str(r.get("name", ""))[:24], "threads": int(r.get("threads") or 1),
+             "hr": charts.hashfmt(r.get("hashrate")), "acc": _fmt_int(r.get("accepted")),
+             "rej": _fmt_int(r.get("rejected")), "bad": bool(r.get("rejected"))} for r in (info.get("rigs") or [])[:24]]
+    return {"today": _fmt_int(sh.get("today")), "week": _fmt_int(sh.get("week")), "total": _fmt_int(sh.get("total")),
+            "acc": _fmt_int(acc), "rej": _fmt_int(rej), "rej_bad": rej > 0,
+            "rate": None if rate is None else f"{rate:.1f}".replace(".", ","), "rate_ok": rate is None or rate >= 95,
+            "hr": charts.hashfmt(info.get("hashrate")), "miner": int(info.get("miner") or 0), "rigs": rigs,
+            "balance": None if balance is None else f"{balance:.2f} DUCO", "ts": int(time.time())}
+
+
+async def api_duco(request: Request):
+    """Live-Shares für Seite und Übersicht (nur angemeldet). Antwortet aus dem Zwischenspeicher, solange er
+    jünger als DUCO_LIVE_MIN ist; danach holt genau ein Aufruf neue Werte bei Duino-Coin."""
+    if not current_user(request):
+        return JSONResponse({"error": "login"}, status_code=401)
+    hdr = {"cache-control": "no-store"}
+    if "duinocoin" in db.hidden_platforms():
+        return JSONResponse({"error": "hidden"}, status_code=404, headers=hdr)
+    if time.time() - _duco_live["ts"] >= DUCO_LIVE_MIN and not db.is_mirror() and not _duco_live_lock.locked():
+        async with _duco_live_lock:
+            _duco_live["ts"] = time.time()          # auch bei Fehlern erst in 5 s wieder fragen
+            creds = db.load_credentials("duinocoin")
+            if creds and creds.get("username"):
+                try:
+                    res = await run_in_threadpool(PLATFORMS["duinocoin"]["collect"], creds)
+                except Exception:
+                    log.error("Duino-Coin: unerwarteter Fehler im Live-Abruf")
+                    res = None
+                if res is not None and res.ok:
+                    await run_in_threadpool(_count_duco_shares, res.info)
+                    db.set_setting("info_duinocoin", json.dumps(res.info))
+                    _duco_live["data"] = _duco_live_payload(res.info, res.balance)
+    if _duco_live["data"] is None:     # noch kein Live-Abruf geklappt: letzter gespeicherter Stand
+        try:
+            info = json.loads(db.get_setting("info_duinocoin", "{}"))
+        except ValueError:
+            info = {}
+        if not info:
+            return JSONResponse({"error": "none"}, status_code=404, headers=hdr)
+        return JSONResponse(_duco_live_payload(info, None), headers=hdr)
+    return JSONResponse(_duco_live["data"], headers=hdr)
+
+
 async def api_agent(request: Request):
     """Meldung eines Rechner-Agenten (signiert, siehe agents.py). Antwortet ohne Details."""
     ip = client_ip(request)
@@ -1610,6 +1676,7 @@ routes = [
     Route("/api/mirror", api_mirror),
     Route("/api/agent/{aid:str}", api_agent, methods=["POST"]),
     Route("/api/pcs", api_pcs),
+    Route("/api/duco", api_duco),
     Route("/api/pcs/{aid:str}", api_pc),
     Route("/pc/{aid:str}", pc_page),
     Mount("/static", GZipMiddleware(StaticFiles(directory=str(BASE / "static")), minimum_size=800), name="static"),
