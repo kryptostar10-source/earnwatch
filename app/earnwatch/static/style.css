@@ -1472,3 +1472,8 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 [data-duco] .tick{animation:ducotick .8s ease-out}
 @keyframes ducotick{0%{color:#f59e0b}100%{color:inherit}}
 @media (prefers-reduced-motion:reduce){.ducolive::before,[data-duco] .tick{animation:none}}
+.sharetable .conn{display:block;font-size:11px;opacity:.55;margin-top:1px}
+.ducoreset{margin-top:10px;font-size:12.5px}
+.ducoreset summary{cursor:pointer;opacity:.7}
+.ducoreset form{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.ducoreset select{min-width:160px}

@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.16.0"
+version: "1.17.0"
 port: 3925
 path: ""
 dependencies: []
@@ -34,4 +34,4 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-desktop.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-iphone.jpg
 releaseNotes: >-
-  Duino-Coin shares now update live while EarnWatch is open (Duino-Coin is asked at most every 5 seconds to avoid rate limits).
+  Duino-Coin: EarnWatch now counts shares per miner (today and total) and keeps counting when Duino-Coin reconnects a miner. Counters reset only for deleted miners (gone for over an hour), new miners, or by hand.

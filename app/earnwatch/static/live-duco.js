@@ -36,9 +36,17 @@
           s.textContent = " · " + r.threads + " Threads";
           n.appendChild(s);
         }
+        var c = document.createElement("span");
+        c.className = "conn";
+        c.textContent = r.acc + " seit Verbindung";
+        n.appendChild(c);
         tr.appendChild(n);
         tr.appendChild(td(r.hr, "mono"));
-        tr.appendChild(td(r.acc, "mono"));
+        tr.appendChild(td(r.today, "mono"));
+        var t = td("", "mono"), bt = document.createElement("b");
+        bt.textContent = r.total;
+        t.appendChild(bt);
+        tr.appendChild(t);
         tr.appendChild(td(r.rej, "mono " + (r.bad ? "bad" : "muted")));
         rows.appendChild(tr);
       }
@@ -47,7 +55,7 @@
   }
   function apply(d) {
     set("today", d.today); set("week", d.week); set("total", d.total);
-    set("hr", d.hr); set("acc", d.acc); set("rej", d.rej); set("miner", d.miner);
+    set("hr", d.hr); set("acc", d.acc); set("rtoday", d.rtoday); set("rtotal", d.rtotal); set("rej", d.rej); set("miner", d.miner);
     each("rej", function (el) { el.classList.toggle("bad", !!d.rej_bad); el.classList.toggle("muted", !d.rej_bad); });
     each("ratepill", function (el) {
       el.hidden = d.rate == null;
