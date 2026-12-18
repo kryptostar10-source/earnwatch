@@ -1,6 +1,6 @@
 [package]
 name = "earnwatch-desktop"
-version = "1.0.1"
+version = "1.0.2"
 description = "EarnWatch als Programm für Windows und Mac"
 edition = "2021"
 
@@ -8,7 +8,7 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2.11", features = [] }
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"

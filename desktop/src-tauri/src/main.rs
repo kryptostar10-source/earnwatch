@@ -11,16 +11,122 @@ use std::{
     net::{TcpStream, ToSocketAddrs},
     path::{Path, PathBuf},
     sync::Mutex,
-    time::Duration,
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
-    webview::DownloadEvent,
+    webview::{
+        cookie::{time::OffsetDateTime, Cookie, SameSite},
+        DownloadEvent, PageLoadEvent,
+    },
     AppHandle, Manager, Url, Webview, WebviewUrl, WebviewWindowBuilder,
 };
 use tauri_plugin_opener::OpenerExt;
 
 struct Server(Mutex<Option<Url>>);
+
+// ---- Anmeldung merken -------------------------------------------------------------------------
+// Das Mac-Webfenster (WKWebView) schreibt Cookies nur verzögert auf die Platte; beim Beenden gehen sie
+// oft verloren – man müsste sich jedes Mal neu anmelden. Darum sichert die App das EarnWatch-Sitzungs-
+// Cookie selbst (Datei nur für deinen Benutzer lesbar, wie die Cookie-Datei eines Browsers) und setzt
+// es beim Start wieder ein. Meldest du dich ab, wird der abgemeldete Zustand mitgesichert.
+const SESSION_COOKIE: &str = "ew_session";
+
+fn now_ts() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+fn session_file(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_config_dir().ok().map(|d| d.join("session.txt"))
+}
+
+fn write_private(path: &Path, text: &str) {
+    if let Some(dir) = path.parent() {
+        let _ = fs::create_dir_all(dir);
+    }
+    let tmp = path.with_extension("tmp");
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    if let Ok(mut f) = opts.open(&tmp) {
+        use std::io::Write;
+        if f.write_all(text.as_bytes()).is_ok() && f.sync_all().is_ok() {
+            let _ = fs::rename(&tmp, path);
+            return;
+        }
+    }
+    let _ = fs::remove_file(&tmp);
+}
+
+fn current_server(app: &AppHandle) -> Option<Url> {
+    app.state::<Server>().0.lock().ok()?.clone()
+}
+
+/// Sitzungs-Cookie aus dem Fenster lesen und sichern (nicht im Haupt-Thread aufrufen).
+fn save_session(app: &AppHandle) {
+    let (Some(server), Some(w), Some(file)) = (current_server(app), app.get_webview_window("main"), session_file(app)) else {
+        return;
+    };
+    if !w.url().map(|u| same_origin(&u, &server)).unwrap_or(false) {
+        return; // gerade nicht auf EarnWatch (z. B. Einrichtungsseite)
+    }
+    let Ok(cookies) = w.cookies_for_url(server.clone()) else { return };
+    let line = cookies.iter().find(|c| c.name() == SESSION_COOKIE).and_then(|c| {
+        let exp = c.expires_datetime().map(|d| d.unix_timestamp()).unwrap_or(0);
+        (exp > now_ts()).then(|| format!("{exp}\t{}\t{}\t{}", u8::from(c.secure().unwrap_or(false)), server.as_str(), c.value()))
+    });
+    match line {
+        Some(l) => {
+            if fs::read_to_string(&file).ok().as_deref() != Some(l.as_str()) {
+                write_private(&file, &l);
+            }
+        }
+        None => {
+            let _ = fs::remove_file(&file);
+        }
+    }
+}
+
+/// Gesicherte Sitzung (falls noch gültig und für genau diese Adresse) ins Fenster setzen, dann EarnWatch öffnen.
+fn restore_and_open(app: AppHandle, server: Url) {
+    thread::spawn(move || {
+        let Some(w) = app.get_webview_window("main") else { return };
+        thread::sleep(Duration::from_millis(150));
+        let saved = session_file(&app).and_then(|f| fs::read_to_string(f).ok()).and_then(|s| {
+            let mut p = s.trim_end().splitn(4, '\t');
+            let exp: i64 = p.next()?.parse().ok()?;
+            let secure = p.next()? == "1";
+            let srv = p.next()?.to_string();
+            let val = p.next()?.to_string();
+            (exp > now_ts() && srv == server.as_str() && !val.is_empty()).then_some((exp, secure, val))
+        });
+        if let (Some((exp, secure, val)), Some(host)) = (saved, server.host_str()) {
+            let has = w
+                .cookies_for_url(server.clone())
+                .map(|v| v.iter().any(|c| c.name() == SESSION_COOKIE))
+                .unwrap_or(false);
+            if !has {
+                if let Ok(when) = OffsetDateTime::from_unix_timestamp(exp) {
+                    let c = Cookie::build((SESSION_COOKIE, val))
+                        .domain(host.to_string())
+                        .path("/")
+                        .http_only(true)
+                        .secure(secure)
+                        .same_site(SameSite::Lax)
+                        .expires(when)
+                        .build();
+                    let _ = w.set_cookie(c);
+                }
+            }
+        }
+        let _ = w.navigate(server);
+    });
+}
 
 fn conf_file(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|d| d.join("server.txt"))
@@ -128,6 +234,12 @@ async fn set_server(app: AppHandle, webview: Webview, url: String) -> Result<(),
         }
         fs::write(&f, u.as_str()).map_err(|_| "Konnte die Adresse nicht speichern.".to_string())?;
     }
+    let changed = current_server(&app).map(|o| !same_origin(&o, &u)).unwrap_or(true);
+    if changed {
+        if let Some(f) = session_file(&app) {
+            let _ = fs::remove_file(f);
+        }
+    }
     *app.state::<Server>().0.lock().map_err(|_| "intern")? = Some(u.clone());
     if let Some(w) = app.get_webview_window("main") {
         w.navigate(u).map_err(|_| "Konnte die Seite nicht öffnen.".to_string())?;
@@ -157,16 +269,27 @@ fn main() {
             *app.state::<Server>().0.lock().unwrap() = saved.clone();
 
             let start = match &saved {
-                Some(u) => WebviewUrl::External(u.clone()),
+                Some(_) => WebviewUrl::App("loading.html".into()),
                 None => WebviewUrl::App("index.html".into()),
             };
             let nav = handle.clone();
             let dl = handle.clone();
+            let pl = handle.clone();
             WebviewWindowBuilder::new(app, "main", start)
                 .title("EarnWatch")
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(380.0, 560.0)
                 .initialization_script(LINK_SCRIPT)
+                .on_page_load(move |_w, payload| {
+                    // nach jedem fertig geladenen EarnWatch-Seitenaufruf (z. B. direkt nach der Anmeldung) sichern
+                    if matches!(payload.event(), PageLoadEvent::Finished) && !is_app_page(payload.url()) {
+                        let a = pl.clone();
+                        thread::spawn(move || {
+                            thread::sleep(Duration::from_millis(800));
+                            save_session(&a);
+                        });
+                    }
+                })
                 .on_download(move |_wv, event| match event {
                     // Downloads (z. B. Agent-Installer, CSV-Export) landen im Downloads-Ordner
                     DownloadEvent::Requested { url, destination } => {
@@ -206,6 +329,16 @@ fn main() {
                     false
                 })
                 .build()?;
+
+            if let Some(u) = saved {
+                restore_and_open(handle.clone(), u);
+            }
+            // zusätzlich alle 20 s sichern (falls sich die Sitzung ohne Seitenwechsel ändert)
+            let bg = handle.clone();
+            thread::spawn(move || loop {
+                thread::sleep(Duration::from_secs(20));
+                save_session(&bg);
+            });
 
             // Menü: Adresse ändern, Neu laden (+ auf dem Mac die üblichen Menüs für Kopieren/Einfügen)
             let change = MenuItem::with_id(app, "server", "Adresse ändern …", true, Some("CmdOrCtrl+Shift+A"))?;
