@@ -5,6 +5,7 @@ import asyncio
 import datetime as dt
 import json
 import logging
+import time
 
 from . import charts, db, notify, stats
 
@@ -141,3 +142,52 @@ async def summary_loop():
         except Exception:
             log.exception("Fehler bei der Ablauf-Prüfung")
         await asyncio.sleep(300)
+
+
+PC_SILENT = 600     # so lange ohne Meldung → Benachrichtigung
+PC_BACK = 180       # wieder da, sobald eine Meldung jünger als das ist
+
+
+def check_pcs() -> None:
+    """Rechner, die sich 10 Minuten nicht melden, einmal melden – und Bescheid geben, wenn sie wieder da sind."""
+    from . import agents
+    try:
+        alerted = set(json.loads(db.get_setting("pc_alerted", "[]")))
+    except ValueError:
+        alerted = set()
+    now = time.time()
+    changed = False
+    ids = set()
+    for o in agents.overview():
+        aid, name, seen = o["id"], o["name"], o.get("seen")
+        ids.add(aid)
+        if not seen:
+            continue                      # noch nie gemeldet (gerade erst angelegt)
+        gone = now - seen
+        if gone >= PC_SILENT and aid not in alerted:
+            mins = int(gone // 60)
+            notify.send("pc", f"🖥️ {name} meldet sich nicht",
+                        f"Seit {mins} Minuten keine Daten von „{name}“. Ist der Rechner aus oder im Ruhezustand, "
+                        "oder läuft der EarnWatch-Agent nicht?", priority=3, tags=["computer"])
+            alerted.add(aid)
+            changed = True
+        elif gone < PC_BACK and aid in alerted:
+            notify.send("pc", f"✅ {name} ist wieder da", f"„{name}“ meldet wieder Daten an EarnWatch.",
+                        priority=2, tags=["computer"])
+            alerted.discard(aid)
+            changed = True
+    if alerted - ids:                     # gelöschte Rechner vergessen
+        alerted &= ids
+        changed = True
+    if changed:
+        db.set_setting("pc_alerted", json.dumps(sorted(alerted)))
+
+
+async def pc_watch_loop():
+    await asyncio.sleep(90)
+    while True:
+        try:
+            check_pcs()
+        except Exception:
+            log.exception("Fehler bei der Rechner-Prüfung")
+        await asyncio.sleep(60)

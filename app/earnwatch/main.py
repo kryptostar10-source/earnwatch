@@ -1761,10 +1761,12 @@ async def lifespan(app):
     task = asyncio.create_task(scheduler())
     task2 = asyncio.create_task(events.summary_loop())
     task3 = asyncio.create_task(fx.fx_loop())
+    task4 = asyncio.create_task(events.pc_watch_loop())
     yield
     task.cancel()
     task2.cancel()
     task3.cancel()
+    task4.cancel()
 
 
 routes = [

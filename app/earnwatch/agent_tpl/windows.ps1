@@ -26,8 +26,8 @@ $script:nb = New-Object byte[] 16
 # Nicht mehr benötigten Speicher freigeben (wie es Windows sonst erst bei Speichermangel macht)
 try {
   Add-Type -Namespace EW -Name Mem -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool SetProcessWorkingSetSize(IntPtr h, IntPtr min, IntPtr max);'
-  $script:trim = $true
-} catch { $script:trim = $false }
+} catch { }
+$script:trim = [bool]('EW.Mem' -as [type])
 function Trim-Memory {
   [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
   if ($script:trim) { [void][EW.Mem]::SetProcessWorkingSetSize([Diagnostics.Process]::GetCurrentProcess().Handle, [IntPtr]-1, [IntPtr]-1) }
@@ -68,8 +68,7 @@ function Get-Net {
     $t = [string]$n.NetworkInterfaceType
     if ($t -eq 'Loopback' -or $t -eq 'Tunnel') { continue }
     if (($n.Description + ' ' + $n.Name) -match $script:virt) { continue }
-    $st = $n.GetIPStatistics()
-    $rx += $st.BytesReceived; $tx += $st.BytesSent
+    try { $st = $n.GetIPStatistics(); $rx += $st.BytesReceived; $tx += $st.BytesSent } catch { }
   }
   return $rx, $tx
 }
@@ -155,7 +154,7 @@ function Get-Report {
 $script:trimAt = Get-Date
 while ($true) {
   $start = Get-Date
-  if (($start - $script:trimAt).TotalSeconds -ge 30) { Trim-Memory; $script:trimAt = $start }
+  if (($start - $script:trimAt).TotalSeconds -ge 30) { try { Trim-Memory } catch { }; $script:trimAt = $start }
   try {
     $json = Get-Report
     try { Send-Report $json }

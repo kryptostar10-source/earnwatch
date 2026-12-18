@@ -31,8 +31,9 @@ EVENTS = {
     "achievement": "Erfolg freigeschaltet",
     "container": "Container gestoppt / abgestürzt",
     "expiry": "Login läuft bald ab",
+    "pc": "Rechner meldet sich nicht (10 Min.)",
 }
-DEFAULT_EVENTS = ["payout", "error", "miner", "login", "security", "summary", "achievement", "container", "expiry"]
+DEFAULT_EVENTS = ["payout", "error", "miner", "login", "security", "summary", "achievement", "container", "expiry", "pc"]
 NEW_EVENTS = ["achievement", "container", "expiry"]   # bei bestehenden Einstellungen einmalig mit einschalten
 TOPIC_RE = re.compile(r"^[A-Za-z0-9_-]{12,64}$")
 _lock = threading.Lock()
@@ -55,6 +56,10 @@ def config() -> dict:
         cfg["events"] = list(dict.fromkeys(cfg["events"] + NEW_EVENTS))
         db.set_setting("notify_events", json.dumps(cfg["events"]))
         db.set_setting("notify_events_v2", "1")
+    if db.get_setting("notify_events_v3", "") != "1":
+        cfg["events"] = list(dict.fromkeys(cfg["events"] + ["pc"]))
+        db.set_setting("notify_events", json.dumps(cfg["events"]))
+        db.set_setting("notify_events_v3", "1")
     cfg["summary_hour"] = int(db.get_setting("notify_summary_hour", "21"))
     return cfg
 
