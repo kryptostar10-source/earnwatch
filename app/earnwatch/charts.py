@@ -329,17 +329,51 @@ def balance_area(points: list[tuple], color: str, unit: str, width=860, height=2
             if v <= 0:
                 continue
             out.append(f'<rect class="dayb" x="{x - bw / 2:.1f}" y="{pad_t + h - bh:.1f}" width="{bw:.1f}" height="{max(bh, 1.5):.1f}" '
-                       f'rx="{min(3, bw / 2):.1f}" fill="{color}"><title>{escape(d.strftime("%d.%m."))}: '
-                       f'+{escape(amount(v, unit))}</title></rect>')
+                       f'rx="{min(3, bw / 2):.1f}" fill="{color}"/>')
     line = " ".join(f"{X(t):.1f},{Y(b):.1f}" for t, b in points)
     out.append(f'<polygon points="{X(t0):.1f},{pad_t + h} {line} {X(points[-1][0]):.1f},{pad_t + h}" fill="url(#parea)"/>')
     out.append(f'<polyline points="{line}" fill="none" stroke="{color}" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"/>')
+    out.append(_day_columns(points, daily, unit, X, t0, t1, pad_t, h))
     t, b = points[-1]
     out.append(f'<circle cx="{X(t):.1f}" cy="{Y(b):.1f}" r="9" fill="{color}" fill-opacity="0.25"/>')
     out.append(f'<circle cx="{X(t):.1f}" cy="{Y(b):.1f}" r="4.5" fill="{color}" stroke="#fff" stroke-width="1.5">'
-               f'<title>Aktuell: {escape(amount(b, unit))}</title></circle>')
+               f'</circle>')
     out.append("</svg>")
     return Markup("".join(out))
+
+
+WEEKDAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
+
+
+def _day_columns(points, daily, unit, X, t0, t1, top, h) -> str:
+    """Für jeden Kalendertag eine unsichtbare Spalte über die volle Höhe – beim Zeigen oder Antippen erscheint
+    „Mo 14.12. · Guthaben … · verdient …“. So sieht man jeden Tag, nicht nur die Säulen."""
+    d0 = dt.datetime.fromtimestamp(t0, TZ).date()
+    d1 = dt.datetime.fromtimestamp(t1, TZ).date()
+    ndays = (d1 - d0).days + 1
+    if ndays < 1 or ndays > 400:
+        return ""
+    earned = dict(daily or [])
+    out, j, bal = [], 0, None
+    for i in range(ndays):
+        d = d0 + dt.timedelta(days=i)
+        start = dt.datetime(d.year, d.month, d.day, tzinfo=TZ).timestamp()
+        end = start + 86400
+        while j < len(points) and points[j][0] < end:      # letzter Stand bis Tagesende
+            bal = points[j][1]
+            j += 1
+        x0, x1 = X(max(start, t0)), X(min(end, t1))
+        if x1 - x0 < 0.5:
+            continue
+        lines = [f"{WEEKDAYS[d.weekday()]} {d.strftime('%d.%m.%Y')}"]
+        if bal is not None:
+            lines.append(f"Guthaben: {amount(bal, unit)}")
+        if daily is not None:
+            v = earned.get(d, 0.0)
+            lines.append(f"Verdient: {'+' + amount(v, unit) if v > 0 else 'nichts'}")
+        out.append(f'<rect x="{x0:.1f}" y="{top}" width="{x1 - x0:.1f}" height="{h}" class="hit">'
+                   f'<title>{escape(chr(10).join(lines))}</title></rect>')
+    return "".join(out)
 
 
 def weekday_bars(values: list[dict], color: str, unit: str, width=320, height=150) -> Markup:

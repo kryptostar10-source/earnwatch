@@ -109,6 +109,7 @@
   <main class="content">
     {% if side_pcs or pc_live %}<script src="/static/live-pcs.js?v={{ asset_v }}" defer></script>{% endif %}
     <script src="/static/live-duco.js?v={{ asset_v }}" defer></script>
+    <script src="/static/chart-tip.js?v={{ asset_v }}" defer></script>
     <script src="/static/mobile.js?v={{ asset_v }}" defer></script>
     <div class="topbar" aria-hidden="true">
       <span class="tb-user"><span class="tb-av">{{ (user.username or '?')[:1]|upper }}</span>Willkommen, {{ user.username }}</span>
