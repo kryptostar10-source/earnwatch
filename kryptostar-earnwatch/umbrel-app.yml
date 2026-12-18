@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.19.2"
+version: "1.19.3"
 port: 3925
 path: ""
 dependencies: []
@@ -34,4 +34,4 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-desktop.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-iphone.jpg
 releaseNotes: >-
-  Windows agent fix (a failing network adapter no longer stops all reports) and a new notification when a computer stops reporting for 10 minutes.
+  Fix: computers could be blocked with "429 Too Many Requests" when two genuine reports arrived close together.

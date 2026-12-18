@@ -140,7 +140,9 @@ def signature(key: bytes, ts: str, nonce: str, body: bytes) -> str:
     return hmac.new(key, f"{ts}|{nonce}|{hashlib.sha256(body).hexdigest()}".encode(), hashlib.sha256).hexdigest()
 
 
-def verify(aid: str, headers, body: bytes) -> bool:
+def verify(aid: str, headers, body: bytes) -> bool | str:
+    """True = gültig; "fast" = gültig unterschrieben, aber zu kurz nach der letzten Meldung (wird still verworfen,
+    zählt NICHT als Fehlversuch); False = ungültig (zählt für die Sperre)."""
     if not ID_RE.match(aid) or len(body) > 4096 or not any(a["id"] == aid for a in _list()):
         return False
     key = _key(aid)
@@ -155,8 +157,11 @@ def verify(aid: str, headers, body: bytes) -> bool:
     with _lock:
         for k in [k for k, t in _seen.items() if t < now - 2 * SKEW]:
             del _seen[k]
-        if nonce in _seen or len(_seen) > 50000 or now - _last_post.get(aid, 0) < MIN_GAP:
+        if nonce in _seen or len(_seen) > 50000:
             return False
+        if now - _last_post.get(aid, 0) < MIN_GAP:
+            _seen[nonce] = now
+            return "fast"
         _seen[nonce] = now
         _last_post[aid] = now
     return True

@@ -1735,9 +1735,12 @@ async def api_agent(request: Request):
         return Response(status_code=429)
     body = await request.body()
     aid = request.path_params["aid"]
-    if not agents.verify(aid, request.headers, body):
+    ok = agents.verify(aid, request.headers, body)
+    if ok is False:
         _api_throttle.fail(f"agent:{ip}")
         return Response(status_code=401)
+    if ok == "fast":      # echt, nur zu schnell hintereinander (z. B. nach einer langsamen Runde): still verwerfen
+        return Response(status_code=204)
     await run_in_threadpool(agents.record, aid, body)
     return Response(status_code=204)
 
