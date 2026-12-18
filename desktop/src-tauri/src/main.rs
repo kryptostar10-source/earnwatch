@@ -56,7 +56,8 @@ fn setup_url(change: bool) -> Url {
     let base = "http://tauri.localhost/index.html";
     #[cfg(not(windows))]
     let base = "tauri://localhost/index.html";
-    Url::parse(if change { &format!("{base}?change=1") } else { base }).unwrap_or_else(|_| Url::parse(base).unwrap())
+    let s = if change { format!("{base}?change=1") } else { base.to_string() };
+    Url::parse(&s).unwrap_or_else(|_| Url::parse(base).unwrap())
 }
 
 fn from_setup_page(webview: &Webview) -> bool {
