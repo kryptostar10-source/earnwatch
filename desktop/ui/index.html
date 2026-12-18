@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EarnWatch</title>
+<link rel="stylesheet" href="setup.css">
+</head>
+<body>
+<main class="box">
+  <img class="logo" src="icon.svg" alt="" width="56" height="56">
+  <h1>Mit deinem EarnWatch verbinden</h1>
+  <p class="lead">Gib die Adresse ein, unter der du EarnWatch sonst im Browser öffnest. Die App merkt sie sich – beim nächsten Start geht EarnWatch direkt auf.</p>
+  <form id="f" autocomplete="off" novalidate>
+    <label for="url">Adresse</label>
+    <input id="url" name="url" type="text" inputmode="url" spellcheck="false" placeholder="z. B. http://192.168.2.50:8090" required>
+    <ul class="ex">
+      <li><b>Zuhause:</b> <code>http://IP-deines-Servers:8090</code></li>
+      <li><b>Unterwegs:</b> deine Tailscale-Adresse, z. B. <code>https://earnwatch.xyz.ts.net</code></li>
+      <li><b>Umbrel:</b> <code>http://umbrel.local:PORT</code></li>
+    </ul>
+    <p id="msg" class="msg" role="alert" hidden></p>
+    <div class="row">
+      <button id="cancel" type="button" class="ghost" hidden>Abbrechen</button>
+      <button id="go" type="submit">Verbinden</button>
+    </div>
+  </form>
+  <p class="foot">🔒 Die App speichert nur die Adresse – kein Passwort. Angemeldet wirst du wie gewohnt von EarnWatch selbst. Links zu anderen Seiten öffnen sich im normalen Browser.</p>
+</main>
+<script src="setup.js"></script>
+</body>
+</html>

@@ -74,13 +74,14 @@ Nur-Lese-Spiegel für einen zweiten Server, nächtliche Backups.
 6. [Plattformen eintragen](#plattformen-eintragen)
 7. [Rechner überwachen](#rechner-überwachen)
 8. [Stil auswählen](#stil-auswählen)
-9. [Aufs iPhone holen](#aufs-iphone-holen)
-10. [Von unterwegs über Tailscale](#von-unterwegs-über-tailscale)
-11. [Benachrichtigungen aufs Handy](#benachrichtigungen-aufs-handy)
-12. [Updates & Backups](#updates--backups)
-13. [Hilfe bei Problemen](#hilfe-bei-problemen)
-14. [Sicherheit](#sicherheit)
-15. [Aufbau des Projekts](#aufbau-des-projekts)
+9. [Als Programm für Windows & Mac](#als-programm-für-windows--mac)
+10. [Aufs iPhone holen](#aufs-iphone-holen)
+11. [Von unterwegs über Tailscale](#von-unterwegs-über-tailscale)
+12. [Benachrichtigungen aufs Handy](#benachrichtigungen-aufs-handy)
+13. [Updates & Backups](#updates--backups)
+14. [Hilfe bei Problemen](#hilfe-bei-problemen)
+15. [Sicherheit](#sicherheit)
+16. [Aufbau des Projekts](#aufbau-des-projekts)
 
 ---
 
@@ -317,6 +318,29 @@ Werte einmal Leerlauf- und Volllast-Watt mit einer Messsteckdose ablesen und auf
 - **Währung:** Dollar oder Euro (Kurs kommt täglich automatisch von der Europäischen Zentralbank)
 
 Auf **Speichern** drücken – die Seite stellt sofort um.
+
+---
+
+## Als Programm für Windows & Mac
+
+EarnWatch gibt es auch als eigenes Programm mit Symbol – ohne Browser, in einem eigenen Fenster.
+
+**[⬇️ EarnWatch Desktop herunterladen](https://github.com/kryptostar10-source/earnwatch/releases/latest)**
+
+- **Windows:** `EarnWatch_…_x64-setup.exe` laden und starten.
+- **Mac (Intel & Apple Silicon):** `EarnWatch_…_universal.dmg` laden, öffnen und EarnWatch in **Programme** ziehen.
+
+Beim ersten Start gibst du die Adresse ein, unter der du EarnWatch sonst im Browser öffnest (z. B.
+`http://192.168.2.50:8090` oder deine Tailscale-Adresse). Ändern kannst du sie später im Menü
+**EarnWatch → Adresse ändern**. Die App speichert nur die Adresse, kein Passwort.
+
+**Erstes Öffnen:** Die App hat kein kostenpflichtiges Zertifikat von Microsoft oder Apple, deshalb warnen die Systeme einmal:
+
+- **Windows** („Der Computer wurde durch Windows geschützt“): **Weitere Informationen → Trotzdem ausführen**.
+- **Mac** („kann nicht geöffnet werden“ / „ist beschädigt“): einmal im Terminal
+  `xattr -cr /Applications/EarnWatch.app` eingeben, danach startet sie normal.
+
+Die Anmeldung mit Face ID/Passkey klappt im Programm nicht überall – Benutzername und Passwort gehen immer.
 
 ---
 

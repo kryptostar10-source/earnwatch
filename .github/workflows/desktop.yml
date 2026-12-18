@@ -1,0 +1,59 @@
+# Baut die Desktop-App (Windows + Mac) und legt sie als GitHub-Release „EarnWatch Desktop vX.Y.Z“ ab.
+name: Desktop-App
+on:
+  push:
+    branches: [main]
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target universal-apple-darwin
+          - platform: windows-latest
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+      - name: Tauri-Werkzeug installieren
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: desktop
+          tauriScript: npx tauri
+          tagName: desktop-v__VERSION__
+          releaseName: EarnWatch Desktop v__VERSION__
+          releaseBody: |
+            **EarnWatch als Programm für Windows und Mac** – öffnet dein eigenes EarnWatch in einem eigenen Fenster.
+
+            - **Windows:** `EarnWatch_…_x64-setup.exe` herunterladen und starten.
+            - **Mac:** `EarnWatch_…_universal.dmg` herunterladen, öffnen und EarnWatch in „Programme“ ziehen.
+
+            Beim ersten Start gibst du die Adresse deines EarnWatch ein (z. B. `http://192.168.2.50:8090` oder deine Tailscale-Adresse).
+            Die App ist nicht bei Microsoft/Apple signiert – Hinweise zum ersten Öffnen stehen in der README.
+          releaseDraft: false
+          prerelease: false
+          args: ${{ matrix.args }}

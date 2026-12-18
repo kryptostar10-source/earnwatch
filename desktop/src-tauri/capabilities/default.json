@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Nur die eigene Einrichtungsseite darf mit der App sprechen – nie die geladene EarnWatch-Seite.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
