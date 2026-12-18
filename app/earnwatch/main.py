@@ -1187,6 +1187,7 @@ async def settings_page(request: Request):
         "eur_rate_ts": int(db.get_setting("eur_rate_ts", "0") or 0),
         "hidden": db.hidden_platforms(),
         "pcs": agents.all_agents(),
+        "win_update": agents.windows_update() if any(a.get("os", "windows") == "windows" for a in agents.all_agents()) else "",
         "walls": {k: v for k, v in WALLPAPERS.items() if k != "photo" or wallpaper.current()},
         "photo": wallpaper.current(),
         "presets": wallpaper.PRESETS,

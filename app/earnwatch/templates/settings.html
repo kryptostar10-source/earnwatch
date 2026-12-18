@@ -230,6 +230,11 @@
     <li><span><a href="/pc/{{ pc.id }}">{{ pc.name }} ›</a> <span class="muted small">{{ {'linux': 'Linux', 'pi': 'Raspberry Pi'}.get(pc.os, 'Windows') }} · seit {{ pc.created|dtfmt }}</span></span>
       <form method="post" action="/settings/agent_del" class="inlineform"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ pc.id }}"><button class="btn danger sm">Entfernen</button></form></li>
   {% endfor %}</ul>{% endif %}
+  {% if win_update %}<details class="agentupd">
+    <summary>Windows-Agent aktualisieren <span class="muted small">(sparsamer: weniger Arbeitsspeicher)</span></summary>
+    <p class="muted small">In <b>PowerShell</b> auf dem Windows-Rechner einfügen und Enter drücken. Name, Adresse und Schlüssel bleiben gleich – nichts neu einrichten.</p>
+    <textarea class="code" readonly rows="4" spellcheck="false">{{ win_update }}</textarea>
+  </details>{% endif %}
   <form method="post" action="/settings/agent_add" class="agentform">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label>Name des Rechners<input name="name" required maxlength="32" placeholder="z. B. Gaming-PC" pattern="[\w .\-äöüÄÖÜß]{1,32}"></label>

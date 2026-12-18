@@ -1524,3 +1524,6 @@ svg rect[data-tip].on:not(.hit),svg circle[data-tip].on{filter:brightness(1.18);
 /* Handy und „Bewegung reduzieren“: nur das Standbild (schont Akku und hält das Scrollen flüssig) */
 @media (max-width:760px),(prefers-reduced-motion:reduce){.wallvid{display:none}}
 .wall .wname{white-space:nowrap}
+.agentupd{margin:4px 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--glass-2)}
+.agentupd summary{cursor:pointer;font-weight:600;font-size:14px}
+.agentupd textarea{width:100%;margin-top:6px}

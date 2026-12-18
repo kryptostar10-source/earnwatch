@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.19.0"
+version: "1.19.1"
 port: 3925
 path: ""
 dependencies: []
@@ -34,4 +34,4 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-desktop.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-iphone.jpg
 releaseNotes: >-
-  New backgrounds for the Folio and Desktop styles: 8 rendered 3D wallpapers, 4 animated ones (still image on phones) and 6 more public-domain nature photos with previews.
+  Leaner Windows agent (much less memory) plus a one-paste update command under Settings → Computers.

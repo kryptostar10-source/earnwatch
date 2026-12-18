@@ -1,7 +1,10 @@
 # EarnWatch-Agent für Windows – meldet jede Sekunde CPU, Arbeitsspeicher und Internet an EarnWatch.
 # Läuft unsichtbar, braucht keine Admin-Rechte. Der Schlüssel unten wird NIE gesendet,
 # jede Meldung wird damit nur unterschrieben (HMAC-SHA256).
+# Sparsam: keine schweren Module (kein Get-NetAdapter), Krypto-Objekte nur einmal, Verdienst-Apps nur alle 5 s,
+# und alle 30 s wird nicht mehr benötigter Arbeitsspeicher an Windows zurückgegeben.
 $ErrorActionPreference = 'SilentlyContinue'
+$ProgressPreference = 'SilentlyContinue'
 $mutex = New-Object System.Threading.Mutex($false, 'Local\EarnWatchAgent')
 if (-not $mutex.WaitOne(0)) { exit }   # läuft schon
 $Url = '__URL__/api/agent/__ID__'
@@ -14,16 +17,29 @@ $h = ([Uri]$Url).Host
 $script:homeNet = ($h -notmatch '\.') -or ($h -match '\.(local|lan|home|internal|ts\.net)$') -or
   ($h -match '^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)') -or ($h -match '^\[?f[cd]')
 
-function Hex([byte[]]$b) { ($b | ForEach-Object { $_.ToString('x2') }) -join '' }
+function Hex([byte[]]$b) { [BitConverter]::ToString($b).Replace('-', '').ToLower() }
+$script:sha = [Security.Cryptography.SHA256]::Create()
+$script:mac = New-Object Security.Cryptography.HMACSHA256 -ArgumentList (,$Key)
+$script:rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$script:nb = New-Object byte[] 16
+
+# Nicht mehr benötigten Speicher freigeben (wie es Windows sonst erst bei Speichermangel macht)
+try {
+  Add-Type -Namespace EW -Name Mem -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool SetProcessWorkingSetSize(IntPtr h, IntPtr min, IntPtr max);'
+  $script:trim = $true
+} catch { $script:trim = $false }
+function Trim-Memory {
+  [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
+  if ($script:trim) { [void][EW.Mem]::SetProcessWorkingSetSize([Diagnostics.Process]::GetCurrentProcess().Handle, [IntPtr]-1, [IntPtr]-1) }
+}
 
 function Send-Report([string]$json) {
   $bytes = [Text.Encoding]::UTF8.GetBytes($json)
   $ts = [string][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
-  $rng = New-Object byte[] 16; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($rng)
-  $nonce = Hex $rng
-  $bodyHash = Hex ([Security.Cryptography.SHA256]::Create().ComputeHash($bytes))
-  $mac = New-Object Security.Cryptography.HMACSHA256 -ArgumentList (,$Key)
-  $sig = Hex ($mac.ComputeHash([Text.Encoding]::UTF8.GetBytes("$ts|$nonce|$bodyHash")))
+  $script:rng.GetBytes($script:nb)
+  $nonce = Hex $script:nb
+  $bodyHash = Hex ($script:sha.ComputeHash($bytes))
+  $sig = Hex ($script:mac.ComputeHash([Text.Encoding]::UTF8.GetBytes("$ts|$nonce|$bodyHash")))
   $req = [Net.HttpWebRequest]::Create($Url)
   $req.Method = 'POST'; $req.ContentType = 'application/json'; $req.Timeout = 15000; $req.UserAgent = 'EarnWatch-Agent/1.0'
   $req.Headers.Add('x-ew-ts', $ts); $req.Headers.Add('x-ew-nonce', $nonce); $req.Headers.Add('x-ew-sig', $sig)
@@ -40,10 +56,28 @@ $AppKeys = [ordered]@{ 'honeygain'='honeygain'; 'jumptask'='jumptask'; 'earnapp'
 $AppWql = "SELECT Name, PercentProcessorTime, WorkingSetPrivate, IODataBytesPersec FROM Win32_PerfFormattedData_PerfProc_Process WHERE " +
   "Name LIKE '%honeygain%' OR Name LIKE '%jumptask%' OR Name LIKE '%earnapp%' OR Name LIKE '%pawns%' OR Name LIKE '%bitping%' OR " +
   "Name LIKE '%earnfm%' OR Name LIKE '%earn.fm%' OR Name LIKE '%wipter%' OR Name LIKE '%bytelixir%' OR Name LIKE '%grass%' OR Name LIKE '%idlepay%'"
-$script:cores = [int](Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors
+$script:cores = [Environment]::ProcessorCount
 if ($script:cores -lt 1) { $script:cores = 1 }
 
+# Internet-Zähler direkt aus .NET (statt Get-NetAdapter, das ein großes Modul lädt) – nur echte Netzwerkkarten
+$script:virt = 'virtual|hyper-v|vethernet|vmware|virtualbox|tap-|tunnel|vpn|wireguard|tailscale|zerotier|loopback|bluetooth|wan miniport|teredo|isatap|pseudo'
+function Get-Net {
+  $rx = [int64]0; $tx = [int64]0
+  foreach ($n in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+    if ($n.OperationalStatus -ne 'Up') { continue }
+    $t = [string]$n.NetworkInterfaceType
+    if ($t -eq 'Loopback' -or $t -eq 'Tunnel') { continue }
+    if (($n.Description + ' ' + $n.Name) -match $script:virt) { continue }
+    $st = $n.GetIPStatistics()
+    $rx += $st.BytesReceived; $tx += $st.BytesSent
+  }
+  return $rx, $tx
+}
+
+$script:apps = @(); $script:appsAt = [DateTime]::MinValue
 function Get-Apps {
+  if (((Get-Date) - $script:appsAt).TotalSeconds -lt 5) { return ,$script:apps }   # nur alle 5 s neu abfragen
+  $script:appsAt = Get-Date
   $sum = @{}
   foreach ($p in (Get-CimInstance -Query $AppWql)) {
     $n = ($p.Name -replace '#\d+$', '').ToLower()
@@ -57,7 +91,8 @@ function Get-Apps {
     $sum[$key].n   += 1
   }
   foreach ($v in $sum.Values) { $v.cpu = [math]::Round([math]::Min(100, $v.cpu), 1) }
-  ,@($sum.Values)
+  $script:apps = @($sum.Values)
+  ,$script:apps
 }
 
 # Stromverbrauch aus den Windows-Energiezählern (ohne Admin-Rechte, nicht jeder PC hat sie).
@@ -89,13 +124,13 @@ $script:staticAt = [DateTime]::MinValue
 function Get-Report {
   $os = Get-CimInstance Win32_OperatingSystem -Property TotalVisibleMemorySize, FreePhysicalMemory, Caption, LastBootUpTime
   $cpu = (Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter "Name='_Total'" -Property PercentProcessorTime).PercentProcessorTime
-  $stats = Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | Get-NetAdapterStatistics
+  $net = Get-Net
   $r = @{
     cpu       = [double]$cpu
     mem_total = [int64]$os.TotalVisibleMemorySize * 1024
     mem_used  = ([int64]$os.TotalVisibleMemorySize - [int64]$os.FreePhysicalMemory) * 1024
-    rx        = [int64](($stats | Measure-Object -Property ReceivedBytes -Sum).Sum)
-    tx        = [int64](($stats | Measure-Object -Property SentBytes -Sum).Sum)
+    rx        = [int64]$net[0]
+    tx        = [int64]$net[1]
     apps      = Get-Apps
   }
   $pw = Get-Watt
@@ -107,7 +142,7 @@ function Get-Report {
         host     = $env:COMPUTERNAME
         os       = $os.Caption
         cpu_name = (Get-CimInstance Win32_Processor | Select-Object -First 1).Name
-        cores    = [int](Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors
+        cores    = [Environment]::ProcessorCount
       }
     }
     foreach ($k in $script:static.Keys) { $r[$k] = $script:static[$k] }
@@ -117,8 +152,10 @@ function Get-Report {
   $r | ConvertTo-Json -Compress -Depth 4
 }
 
+$script:trimAt = Get-Date
 while ($true) {
   $start = Get-Date
+  if (($start - $script:trimAt).TotalSeconds -ge 30) { Trim-Memory; $script:trimAt = $start }
   try {
     $json = Get-Report
     try { Send-Report $json }

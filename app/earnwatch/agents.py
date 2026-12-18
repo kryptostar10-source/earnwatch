@@ -362,6 +362,7 @@ def windows_install(base_url: str, aid: str, key: str) -> str:
     """Ein Block zum Einfügen in PowerShell: legt den Agenten an, startet ihn und trägt ihn in den Autostart ein."""
     script = _TPL.read_text(encoding="utf-8").replace("__URL__", base_url).replace("__ID__", aid).replace("__KEY__", key)
     return (
+        _WIN_STOP +
         '$d = "$env:LOCALAPPDATA\\EarnWatchAgent"; New-Item -ItemType Directory -Force $d | Out-Null\n'
         "Set-Content -Path \"$d\\agent.ps1\" -Encoding UTF8 -Value @'\n" + script + "\n'@\n"
         '$lnk = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath(\'Startup\'))\\EarnWatch-Agent.lnk")\n'
@@ -369,6 +370,29 @@ def windows_install(base_url: str, aid: str, key: str) -> str:
         '$lnk.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$d\\agent.ps1`""; $lnk.Save()\n'
         'Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$d\\agent.ps1`""\n'
         'Write-Host "EarnWatch-Agent laeuft und startet ab jetzt mit Windows." -ForegroundColor Green\n'
+    )
+
+
+_WIN_STOP = ("Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object CommandLine -like '*EarnWatchAgent*' | "
+             "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }; Start-Sleep -Milliseconds 500\n")
+
+
+def windows_update() -> str:
+    """Block für PowerShell: bringt einen schon eingerichteten Windows-Agenten auf den neuesten Stand.
+    Adresse und Schlüssel werden aus dem vorhandenen Agenten übernommen – EarnWatch kennt den Schlüssel nicht im Klartext."""
+    script = _TPL.read_text(encoding="utf-8")
+    return (
+        '$d = "$env:LOCALAPPDATA\\EarnWatchAgent"; $f = "$d\\agent.ps1"\n'
+        "if (-not (Test-Path $f)) { Write-Host 'Kein EarnWatch-Agent auf diesem Rechner gefunden.' -ForegroundColor Red; return }\n"
+        "$old = Get-Content -Raw $f\n"
+        "$u = [regex]::Match($old, '\\$Url = ''([^'']+)''').Groups[1].Value; $k = [regex]::Match($old, '\\$hex = ''([0-9a-f]+)''').Groups[1].Value\n"
+        "if (-not $u -or -not $k) { Write-Host 'Agent nicht lesbar - bitte neu einrichten.' -ForegroundColor Red; return }\n"
+        "$new = @'\n" + script + "\n'@\n"
+        "$new = $new.Replace(\"'__URL__/api/agent/__ID__'\", \"'$u'\").Replace('__KEY__', $k)\n"
+        + _WIN_STOP +
+        "Set-Content -Path $f -Encoding UTF8 -Value $new\n"
+        'Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$f`""\n'
+        'Write-Host "EarnWatch-Agent ist aktualisiert und laeuft." -ForegroundColor Green\n'
     )
 
 
