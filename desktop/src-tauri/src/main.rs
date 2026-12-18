@@ -6,9 +6,16 @@
 //  * Gespeichert wird nur die Adresse (kein Passwort) – die Anmeldung läuft wie im Browser über EarnWatch.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::{fs, path::PathBuf, sync::Mutex};
+use std::{
+    fs,
+    net::{TcpStream, ToSocketAddrs},
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::Duration,
+};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem, Submenu},
+    webview::DownloadEvent,
     AppHandle, Manager, Url, Webview, WebviewUrl, WebviewWindowBuilder,
 };
 use tauri_plugin_opener::OpenerExt;
@@ -43,6 +50,38 @@ fn clean_url(raw: &str) -> Result<Url, String> {
     Ok(u)
 }
 
+/// Antwortet unter der Adresse überhaupt ein Server? (nur TCP-Verbindung, es wird nichts gesendet)
+fn reachable(u: &Url) -> bool {
+    let (Some(host), Some(port)) = (u.host_str(), u.port_or_known_default()) else { return false };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let Ok(addrs) = (host, port).to_socket_addrs() else { return false };
+    addrs.take(4).any(|a| TcpStream::connect_timeout(&a, Duration::from_secs(4)).is_ok())
+}
+
+/// Dateiname für Downloads: nur der letzte Teil (kein Pfad), sonst ein Standardname; vorhandene Dateien nicht überschreiben.
+fn download_target(dir: &Path, suggested: &Path, url: &Url) -> PathBuf {
+    let from_url = url.path_segments().and_then(|mut s| s.next_back().map(str::to_string)).unwrap_or_default();
+    let name = suggested
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())
+        .filter(|n| !n.is_empty())
+        .or_else(|| Path::new(&from_url).file_name().map(|n| n.to_string_lossy().to_string()))
+        .filter(|n| !n.is_empty() && n != "." && n != "..")
+        .unwrap_or_else(|| "earnwatch-download".into());
+    let first = dir.join(&name);
+    if !first.exists() {
+        return first;
+    }
+    let p = Path::new(&name);
+    let stem = p.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_else(|| name.clone());
+    let ext = p.extension().map(|x| format!(".{}", x.to_string_lossy())).unwrap_or_default();
+    (1..1000).map(|i| dir.join(format!("{stem} ({i}){ext}"))).find(|c| !c.exists()).unwrap_or(first)
+}
+
+// Links mit target="_blank" würden sonst ein ungeschütztes Zusatzfenster öffnen (oder gar nichts tun):
+// stattdessen normal navigieren – fremde Seiten landen so über on_navigation im normalen Browser.
+const LINK_SCRIPT: &str = r#"(function(){document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a||a.hasAttribute('download'))return;var t=(a.getAttribute('target')||'').toLowerCase();if(t&&t!=='_self'&&t!=='_top'&&t!=='_parent'){e.preventDefault();location.href=a.href;}},true);window.open=function(u){if(u){location.href=new URL(u,location.href).href;}return null;};})();"#;
+
 fn same_origin(a: &Url, b: &Url) -> bool {
     a.scheme() == b.scheme() && a.host_str() == b.host_str() && a.port_or_known_default() == b.port_or_known_default()
 }
@@ -73,18 +112,23 @@ fn get_server(webview: Webview, state: tauri::State<Server>) -> Option<String> {
 }
 
 #[tauri::command]
-fn set_server(app: AppHandle, webview: Webview, state: tauri::State<Server>, url: String) -> Result<(), String> {
+async fn set_server(app: AppHandle, webview: Webview, url: String) -> Result<(), String> {
     if !from_setup_page(&webview) {
         return Err("nicht erlaubt".into());
     }
     let u = clean_url(&url)?;
+    let probe = u.clone();
+    let ok = tauri::async_runtime::spawn_blocking(move || reachable(&probe)).await.unwrap_or(false);
+    if !ok {
+        return Err("Unter dieser Adresse antwortet nichts. Stimmt die Adresse, läuft EarnWatch, und bist du im selben Netz bzw. in Tailscale angemeldet?".into());
+    }
     if let Some(f) = conf_file(&app) {
         if let Some(dir) = f.parent() {
             let _ = fs::create_dir_all(dir);
         }
         fs::write(&f, u.as_str()).map_err(|_| "Konnte die Adresse nicht speichern.".to_string())?;
     }
-    *state.0.lock().map_err(|_| "intern")? = Some(u.clone());
+    *app.state::<Server>().0.lock().map_err(|_| "intern")? = Some(u.clone());
     if let Some(w) = app.get_webview_window("main") {
         w.navigate(u).map_err(|_| "Konnte die Seite nicht öffnen.".to_string())?;
     }
@@ -93,6 +137,15 @@ fn set_server(app: AppHandle, webview: Webview, state: tauri::State<Server>, url
 
 fn main() {
     tauri::Builder::default()
+        // Zweiter Start: vorhandenes Fenster nach vorne holen statt ein zweites zu öffnen
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_opener::init())
         .manage(Server(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![get_server, set_server])
@@ -108,10 +161,31 @@ fn main() {
                 None => WebviewUrl::App("index.html".into()),
             };
             let nav = handle.clone();
+            let dl = handle.clone();
             WebviewWindowBuilder::new(app, "main", start)
                 .title("EarnWatch")
                 .inner_size(1280.0, 860.0)
                 .min_inner_size(380.0, 560.0)
+                .initialization_script(LINK_SCRIPT)
+                .on_download(move |_wv, event| match event {
+                    // Downloads (z. B. Agent-Installer, CSV-Export) landen im Downloads-Ordner
+                    DownloadEvent::Requested { url, destination } => {
+                        if let Ok(dir) = dl.path().download_dir() {
+                            let target = download_target(&dir, destination, &url);
+                            *destination = target;
+                        }
+                        true
+                    }
+                    DownloadEvent::Finished { path, success, .. } => {
+                        if success {
+                            if let Some(p) = path {
+                                let _ = dl.opener().reveal_item_in_dir(p);
+                            }
+                        }
+                        true
+                    }
+                    _ => true,
+                })
                 .on_navigation(move |url| {
                     if is_app_page(url) {
                         return true;

@@ -318,6 +318,7 @@ def _count_duco_shares_locked(info: dict) -> None:
     gesamt und je Miner. Ein Miner, der länger als DUCO_GONE_AFTER fehlt (gelöscht), oder ein neuer Name startet bei 0.
     Ergebnis steht in info["shares"] und in info["rigs"][…]["s_today" / "s_total" / "s_since"]."""
     raw = info.pop("shares_raw", {}) or {}
+    dup = set(info.pop("shares_dup", []) or [])
     try:
         st = json.loads(db.get_setting("duco_shares", "{}"))
     except ValueError:
@@ -335,6 +336,8 @@ def _count_duco_shares_locked(info: dict) -> None:
             d = acc if last else 0                  # neue Verbindung zählt ab 0; allererster Abruf: nur merken
         elif acc >= prev:
             d = acc - prev
+        elif k in dup:
+            d = 0                                    # Summe mehrerer Geräte fiel: eins verband neu – nicht doppelt zählen
         else:
             d = acc                                  # neu verbunden/gestartet: Zähler fing wieder bei 0 an
         new += d

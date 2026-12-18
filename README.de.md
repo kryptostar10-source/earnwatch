@@ -325,20 +325,40 @@ Auf **Speichern** drücken – die Seite stellt sofort um.
 
 EarnWatch gibt es auch als eigenes Programm mit Symbol – ohne Browser, in einem eigenen Fenster.
 
-**[⬇️ EarnWatch Desktop herunterladen](https://github.com/kryptostar10-source/earnwatch/releases/latest)**
+**Installieren ohne Warnmeldung (empfohlen)** – einen Befehl kopieren und einfügen. Derselbe Befehl
+aktualisiert später auf die neueste Version.
 
-- **Windows:** `EarnWatch_…_x64-setup.exe` laden und starten.
-- **Mac (Intel & Apple Silicon):** `EarnWatch_…_universal.dmg` laden, öffnen und EarnWatch in **Programme** ziehen.
+**Mac** – Programm **Terminal** öffnen:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/desktop/install-mac.sh | bash
+```
+
+**Windows** – **PowerShell** öffnen (Startmenü → „PowerShell“):
+
+```powershell
+irm https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/desktop/install-windows.ps1 | iex
+```
+
+Die Skripte laden die neueste Version aus den [GitHub-Releases](https://github.com/kryptostar10-source/earnwatch/releases/latest), prüfen die Prüfsumme (SHA-256) und
+installieren nur für deinen Benutzer – ohne Administrator-Passwort. Stimmt die Prüfsumme nicht, wird nichts installiert.
 
 Beim ersten Start gibst du die Adresse ein, unter der du EarnWatch sonst im Browser öffnest (z. B.
-`http://192.168.2.50:8090` oder deine Tailscale-Adresse). Ändern kannst du sie später im Menü
-**EarnWatch → Adresse ändern**. Die App speichert nur die Adresse, kein Passwort.
+`http://192.168.2.50:8090` oder deine Tailscale-Adresse). Fragt der Mac, ob EarnWatch **Geräte im lokalen Netzwerk**
+finden darf: **Erlauben**. Die Adresse änderst du später im Menü **EarnWatch → Adresse ändern**. Die App speichert
+nur die Adresse, kein Passwort.
 
-**Erstes Öffnen:** Die App hat kein kostenpflichtiges Zertifikat von Microsoft oder Apple, deshalb warnen die Systeme einmal:
+<details>
+<summary>Lieber selbst herunterladen? (mit Warnmeldung beim ersten Öffnen)</summary>
+
+Auf der [Release-Seite](https://github.com/kryptostar10-source/earnwatch/releases/latest) gibt es `EarnWatch_…_x64-setup.exe` (Windows) und `EarnWatch_…_universal.dmg` (Mac).
+Weil die App kein kostenpflichtiges Zertifikat von Microsoft/Apple hat, warnen die Systeme dann einmal:
 
 - **Windows** („Der Computer wurde durch Windows geschützt“): **Weitere Informationen → Trotzdem ausführen**.
-- **Mac** („kann nicht geöffnet werden“ / „ist beschädigt“): einmal im Terminal
-  `xattr -cr /Applications/EarnWatch.app` eingeben, danach startet sie normal.
+- **Mac** („Apple konnte nicht überprüfen …“): **Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen**,
+  oder einmal im Terminal `xattr -cr /Applications/EarnWatch.app`.
+
+</details>
 
 Die Anmeldung mit Face ID/Passkey klappt im Programm nicht überall – Benutzername und Passwort gehen immer.
 

@@ -49,11 +49,27 @@ jobs:
           releaseBody: |
             **EarnWatch als Programm für Windows und Mac** – öffnet dein eigenes EarnWatch in einem eigenen Fenster.
 
-            - **Windows:** `EarnWatch_…_x64-setup.exe` herunterladen und starten.
-            - **Mac:** `EarnWatch_…_universal.dmg` herunterladen, öffnen und EarnWatch in „Programme“ ziehen.
+            **Ohne Warnmeldung installieren / aktualisieren (empfohlen):**
+            - Mac (Terminal): `curl -fsSL https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/desktop/install-mac.sh | bash`
+            - Windows (PowerShell): `irm https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/desktop/install-windows.ps1 | iex`
 
-            Beim ersten Start gibst du die Adresse deines EarnWatch ein (z. B. `http://192.168.2.50:8090` oder deine Tailscale-Adresse).
-            Die App ist nicht bei Microsoft/Apple signiert – Hinweise zum ersten Öffnen stehen in der README.
+            Oder die Dateien unten direkt laden (`…_x64-setup.exe` für Windows, `…_universal.dmg` für Mac) – dann warnt das System beim ersten Öffnen einmal (Hinweise in der README).
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}
+
+  # Prüfsummen für die Installations-Skripte (install-mac.sh / install-windows.ps1)
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: SHA256SUMS.txt erzeugen und anhängen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(jq -r .version desktop/src-tauri/tauri.conf.json)
+          mkdir dl
+          gh release download "desktop-v$V" -D dl -p 'EarnWatch_*'
+          (cd dl && sha256sum EarnWatch_* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release upload "desktop-v$V" dl/SHA256SUMS.txt --clobber

@@ -17,15 +17,6 @@
     if (v && v.indexOf("://") < 0) v = "http://" + v;
     return v;
   }
-  // Ist unter der Adresse überhaupt etwas erreichbar? (Antwort selbst ist für uns nicht lesbar – muss sie auch nicht.)
-  function reachable(url) {
-    var ctl = new AbortController();
-    var t = setTimeout(function () { ctl.abort(); }, 6000);
-    return fetch(url, { mode: "no-cors", cache: "no-store", signal: ctl.signal })
-      .then(function () { return true; }, function () { return false; })
-      .then(function (ok) { clearTimeout(t); return ok; });
-  }
-
   if (T) {
     T.invoke("get_server").then(function (s) {
       current = s || null;
@@ -41,18 +32,11 @@
     if (!url) { show("Bitte eine Adresse eingeben."); return; }
     if (!/^https?:\/\/[^\/\s]+/i.test(url)) { show("Die Adresse muss mit http:// oder https:// beginnen."); return; }
     go.disabled = true; go.textContent = "Verbinde …"; show("");
-    reachable(url).then(function (ok) {
-      if (!ok) {
-        go.disabled = false; go.textContent = "Verbinden";
-        show("Unter dieser Adresse antwortet nichts. Stimmt die Adresse, läuft EarnWatch, und bist du im selben Netz bzw. in Tailscale angemeldet?");
-        return;
-      }
-      if (!T) { show("Diese Seite läuft nur in der EarnWatch-App."); go.disabled = false; go.textContent = "Verbinden"; return; }
-      show("Verbunden – EarnWatch wird geöffnet …", true);
-      T.invoke("set_server", { url: url }).catch(function (err) {
-        go.disabled = false; go.textContent = "Verbinden";
-        show(String(err || "Unbekannter Fehler"));
-      });
+    if (!T) { show("Diese Seite läuft nur in der EarnWatch-App."); go.disabled = false; go.textContent = "Verbinden"; return; }
+    // Die App prüft selbst, ob unter der Adresse etwas antwortet, speichert sie und öffnet EarnWatch.
+    T.invoke("set_server", { url: url }).catch(function (err) {
+      go.disabled = false; go.textContent = "Verbinden";
+      show(String(err || "Unbekannter Fehler"));
     });
   });
   inp.focus();

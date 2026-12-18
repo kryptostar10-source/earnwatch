@@ -492,13 +492,17 @@ def collect_duinocoin(creds: dict) -> Result:
         except CollectError:
             pass
         rigs = []
+        dup: set[str] = set()
         shares = {}   # Shares je Miner-Thread (zählen ab Miner-Start, EarnWatch summiert sie dauerhaft auf)
         groups: dict[str, dict] = {}
         for m in miners[:200]:
             name = str(m.get("identifier") or m.get("software") or "Miner")[:24]
             acc, rej = int(_num_or0(m.get("accepted"))), int(_num_or0(m.get("rejected")))
             key = f"{name}|{str(m.get('threadid') or '')[:16]}|{str(m.get('software') or '')[:20]}"
-            shares[key[:64]] = acc
+            key = key[:64]
+            if key in shares:          # mehrere Geräte mit gleichem Namen/Thread (z. B. ESP32-Rack): zusammenzählen
+                dup.add(key)
+            shares[key] = shares.get(key, 0) + acc
             g = groups.setdefault(name, {"name": name, "hashrate": 0.0, "accepted": 0, "rejected": 0, "threads": 0})
             g["hashrate"] += float(m.get("hashrate") or 0)
             g["accepted"] += acc
@@ -510,7 +514,8 @@ def collect_duinocoin(creds: dict) -> Result:
         return Result("duinocoin", round(float(bal), 6), price_usd=price,
                       info={"miner": len(miners), "hashrate": hashrate, "rigs": rigs,
                             "geraete": len(rigs), "online": len(rigs),
-                            "acc_now": acc_now, "rej_now": rej_now, "shares_raw": shares})
+                            "acc_now": acc_now, "rej_now": rej_now, "shares_raw": shares,
+                            "shares_dup": sorted(dup)[:200]})
     except CollectError as e:
         return Result("duinocoin", None, str(e))
 
