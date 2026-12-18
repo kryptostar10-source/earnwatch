@@ -35,7 +35,21 @@ PRESETS = {
                "credit": "NASA, ISS Expedition 23 – gemeinfrei"},
     "yosemite": {"name": "Yosemite", "file": "Yosemite_by_Carol_M._Highsmith.jpg",
                  "credit": "Carol M. Highsmith, Library of Congress – gemeinfrei"},
+    "yosemite2": {"name": "Yosemite-Tal", "file": "Yosemite_National_Park_by_Carol_M._Highsmith.jpg",
+                  "credit": "Carol M. Highsmith, Library of Congress – gemeinfrei"},
+    "teton": {"name": "Grand Teton im Winter", "file": "Grand_Teton_in_Winter-NPS.jpg",
+              "credit": "National Park Service – gemeinfrei"},
+    "monument": {"name": "Monument Valley", "file": "Monument_Valley_View,_Arizona,_by_Carol_M._Highsmith.jpg",
+                 "credit": "Carol M. Highsmith, Library of Congress – gemeinfrei"},
+    "monolake": {"name": "Mono Lake", "file": "Mono_Lake,_California,_by_Carol_M._Highsmith.jpg",
+                 "credit": "Carol M. Highsmith, Library of Congress – gemeinfrei"},
+    "appalachen": {"name": "Appalachen", "file": "Appalachian_Mountains.jpg",
+                   "credit": "Carol M. Highsmith, Library of Congress – gemeinfrei"},
+    "wald": {"name": "Kiefernwald", "file": "Highsmith_ponderosa_forest.jpg",
+             "credit": "Carol M. Highsmith, Library of Congress – gemeinfrei"},
 }
+_TH = "https://commons.wikimedia.org/wiki/Special:FilePath/{}?width=480"
+THUMB_DIR = DIR / "thumbs"
 
 
 class WallError(Exception):
@@ -176,3 +190,23 @@ def current() -> tuple[str, int, str] | None:
 
 def preset_url(pid: str) -> str:
     return _FP.format(urllib.parse.quote(PRESETS[pid]["file"]))
+
+
+def preset_thumb(pid: str) -> bytes | None:
+    """Kleines Vorschaubild eines Vorschlags (einmal geladen, dann aus dem Datenordner)."""
+    if pid not in PRESETS:
+        return None
+    path = THUMB_DIR / f"{pid}.jpg"
+    if path.exists():
+        return path.read_bytes()
+    try:
+        data, k = download(_TH.format(urllib.parse.quote(PRESETS[pid]["file"])))
+    except WallError:
+        return None
+    if k != "jpg" or len(data) > 2 * 1024 * 1024:
+        return None
+    THUMB_DIR.mkdir(parents=True, exist_ok=True)
+    tmp = THUMB_DIR / f".{pid}.tmp"
+    tmp.write_bytes(data)
+    tmp.replace(path)
+    return data

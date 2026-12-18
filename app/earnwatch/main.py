@@ -84,7 +84,7 @@ _last_manual = 0.0
 # --------------------------------------------------------------------------
 CSP = (
     "default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'none'; "
-    "form-action 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'"
+    "form-action 'self'; manifest-src 'self'; media-src 'self'; frame-ancestors 'none'; base-uri 'none'"
 )
 
 
@@ -189,7 +189,14 @@ def current_user(request: Request):
 
 # Hintergrundbilder (nur CSS-Verläufe) für die Stile Folio und Desktop
 WALLPAPERS = {"std": "Standard", "sonoma": "Sonoma", "sunset": "Abendrot", "ocean": "Ozean", "forest": "Wald",
-              "aurora": "Polarlicht", "lavender": "Lavendel", "graphite": "Graphit", "photo": "Foto"}
+              "aurora": "Polarlicht", "lavender": "Lavendel", "graphite": "Graphit",
+              # 3D-Bilder (mitgeliefert, static/walls/ – selbst gerendert, tools/render3d.c)
+              "tropfen": "Tropfen", "ringe": "Ringe", "welle": "Welle", "kugeln": "Kugeln",
+              "band": "Band", "wuerfel": "Würfel", "neon": "Neon", "abendberge": "Abendberge",
+              # animiert (10-Sekunden-Schleife als Video, tools/make_anim.sh)
+              "tropfen-a": "Tropfen ▶", "ringe-a": "Ringe ▶", "welle-a": "Welle ▶", "neon-a": "Neon ▶",
+              "photo": "Foto"}
+ANIM_WALLS = {"tropfen-a", "ringe-a", "welle-a", "neon-a"}
 
 
 def render(request: Request, name: str, ctx: dict | None = None, status: int = 200):
@@ -205,6 +212,7 @@ def render(request: Request, name: str, ctx: dict | None = None, status: int = 2
     ctx["theme"] = theme if theme in ("auto", "dark", "light") else "auto"
     wall = db.get_setting("wallpaper", "std") if db.user_count() else "std"
     ctx["wall"] = wall if wall in WALLPAPERS else "std"
+    ctx["wall_anim"] = ctx["wall"] in ANIM_WALLS
     ctx["ui_style"] = ui_style if ui_style in ("glass", "nothing", "frost", "peach", "folio", "desktop") else "glass"
     if ctx["user"] and name in ("dashboard.html", "platform.html"):
         running = _collect_lock.locked() or any(not t.done() for t in _bg_tasks)
@@ -1597,6 +1605,21 @@ async def wallpaper_image(request: Request):
     return Response((wallpaper.DIR / f"current.{cur[0]}").read_bytes(), media_type=wallpaper.TYPES[cur[0]], headers=hdr)
 
 
+async def wallpaper_thumb(request: Request):
+    """Vorschaubild eines Foto-Vorschlags (nur angemeldet, nur feste Namen)."""
+    if not current_user(request):
+        return Response(status_code=404)
+    pid = request.path_params["pid"]
+    if pid not in wallpaper.PRESETS:
+        return Response(status_code=404)
+    data = await run_in_threadpool(wallpaper.preset_thumb, pid)
+    if not data:
+        return Response(status_code=404, headers={"cache-control": "no-store"})
+    return Response(data, media_type="image/jpeg", headers={
+        "cache-control": "private, max-age=604800", "x-content-type-options": "nosniff",
+        "content-security-policy": "default-src 'none'; sandbox"})
+
+
 async def app_icon(request: Request):
     """Gespeichertes App-Symbol einer Plattform (nur angemeldet, nur feste IDs, nur Rasterbilder)."""
     if not current_user(request):
@@ -1764,6 +1787,7 @@ routes = [
     Route("/export.csv", export_csv),
     Route("/icon/{pf}", app_icon),
     Route("/wallpaper", wallpaper_image),
+    Route("/wallthumb/{pid:str}", wallpaper_thumb),
     Route("/healthz", healthz),
     Route("/live.css", live_css),
     Route("/api/widget", api_widget),
@@ -1773,6 +1797,8 @@ routes = [
     Route("/api/duco", api_duco),
     Route("/api/pcs/{aid:str}", api_pc),
     Route("/pc/{aid:str}", pc_page),
+    # Hintergrund-Videos/-Bilder ohne GZip (sonst klappen Teil-Anfragen für Videos nicht, v. a. in Safari)
+    Mount("/static/walls", StaticFiles(directory=str(BASE / "static" / "walls")), name="walls"),
     Mount("/static", GZipMiddleware(StaticFiles(directory=str(BASE / "static")), minimum_size=800), name="static"),
 ]
 

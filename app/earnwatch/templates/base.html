@@ -22,6 +22,7 @@
 {% block head %}{% endblock %}
 </head>
 <body{% if intro %} class="has-intro"{% endif %}>
+{% if wall_anim and ui_style in ('folio', 'desktop') %}<video class="wallvid" data-src="/static/walls/{{ wall }}.mp4?v=1" preload="none" poster="/static/walls/{{ wall }}.jpg?v=1" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>{% endif %}
 {% if intro and user %}
 <div class="intro" aria-hidden="true">
   <div class="intro-inner">

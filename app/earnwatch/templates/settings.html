@@ -118,7 +118,7 @@
         <option value="desktop" {% if ui_style == 'desktop' %}selected{% endif %}>Desktop (wie macOS: Menüleiste, Dock, Fenster)</option>
       </select></label>
     <fieldset class="wallpick">
-      <legend>Hintergrund <span class="muted small">(für Folio und Desktop)</span></legend>
+      <legend>Hintergrund <span class="muted small">(für Folio und Desktop – Verläufe, 3D-Bilder und dein Foto)</span></legend>
       <div class="walls">
         {% for k, name in walls.items() %}
         <label class="wall"><input type="radio" name="wall" value="{{ k }}" {% if wall == k %}checked{% endif %}>
@@ -258,10 +258,10 @@
       <div class="acc-pane acc-new">
         <div class="presets">
           {% for pid, pr in presets.items() %}
-          <label class="preset"><input type="radio" name="src" value="{{ pid }}"><span class="pname"><b>{{ pr.name }}</b><small>{{ pr.credit }}</small></span></label>
+          <label class="preset photo"><input type="radio" name="src" value="{{ pid }}"><img class="pthumb" src="/wallthumb/{{ pid }}" alt="" width="96" height="60" loading="lazy" decoding="async"><span class="pname"><b>{{ pr.name }}</b><small>{{ pr.credit }}</small></span></label>
           {% endfor %}
         </div>
-        <p class="hint">Gemeinfreie Fotos von Wikimedia Commons in 2560 px.</p>
+        <p class="hint">Gemeinfreie Fotos von Wikimedia Commons in 2560 px. Dein Server lädt das gewählte Foto einmal herunter.</p>
       </div>
       <div class="acc-pane acc-login">
         <label class="preset"><input type="radio" name="src" value="url"><span class="pname"><b>Bild aus dem Internet</b><small>Rechtsklick aufs Bild → „Bildadresse kopieren“ → hier einfügen</small></span></label>

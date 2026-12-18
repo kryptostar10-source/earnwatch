@@ -79,3 +79,30 @@
   }
   window.addEventListener("hashchange", function () { reveal(decodeURIComponent(location.hash.slice(1)), true); });
 })();
+
+// Foto-Vorschläge: Vorschaubild ausblenden, falls es (noch) nicht geladen werden konnte
+(function () {
+  "use strict";
+  function hide(i) { i.style.visibility = "hidden"; }
+  document.querySelectorAll("img.pthumb").forEach(function (i) {
+    if (i.complete && i.naturalWidth === 0) hide(i);
+    else i.addEventListener("error", function () { hide(i); });
+  });
+})();
+
+// Animierter Hintergrund: nur auf großen Bildschirmen und ohne „Bewegung reduzieren“; pausiert im Hintergrund-Tab
+(function () {
+  "use strict";
+  var v = document.querySelector("video.wallvid");
+  if (!v) return;
+  var still = window.matchMedia("(max-width:760px), (prefers-reduced-motion:reduce)");
+  function apply() {
+    if (still.matches) { v.pause(); v.removeAttribute("src"); v.load(); return; }
+    if (!v.getAttribute("src")) { v.setAttribute("src", v.dataset.src); }
+    if (document.hidden) v.pause();
+    else { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+  }
+  document.addEventListener("visibilitychange", apply);
+  if (still.addEventListener) still.addEventListener("change", apply);
+  apply();
+})();
