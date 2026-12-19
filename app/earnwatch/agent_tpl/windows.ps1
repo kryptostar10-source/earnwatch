@@ -145,15 +145,15 @@ function Get-Report {
 }
 
 $script:trimAt = Get-Date
-$script:lastSend = [DateTime]::MinValue
+$script:lastSend = (Get-Date).AddSeconds(-10)
 while ($true) {
   $start = Get-Date
   if (($start - $script:trimAt).TotalSeconds -ge 30) { try { Trim-Memory } catch { }; $script:trimAt = $start }
   try {
     $json = Get-Report
     # mindestens 1 s Abstand zwischen zwei Meldungen (eine langsame Runde darf keine zweite direkt hinterherschicken)
-    $wait = 1000 - [int]((Get-Date) - $script:lastSend).TotalMilliseconds
-    if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
+    $wait = 1000.0 - ((Get-Date) - $script:lastSend).TotalMilliseconds
+    if ($wait -gt 0) { Start-Sleep -Milliseconds ([int][math]::Min($wait, 1000)) }
     $script:lastSend = Get-Date
     try { Send-Report $json }
     catch {

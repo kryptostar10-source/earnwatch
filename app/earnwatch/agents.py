@@ -374,7 +374,7 @@ def windows_install(base_url: str, aid: str, key: str) -> str:
         '$lnk.TargetPath = "powershell.exe"; $lnk.WindowStyle = 7\n'
         '$lnk.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$d\\agent.ps1`""; $lnk.Save()\n'
         'Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$d\\agent.ps1`""\n'
-        "Start-Sleep -Seconds 4\nif (Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object CommandLine -like '*EarnWatchAgent*') { Write-Host \"EarnWatch-Agent laeuft und startet ab jetzt mit Windows.\" -ForegroundColor Green }\nelse { Write-Host 'Der Agent ist gleich wieder beendet worden. Fehler anzeigen: powershell -NoProfile -ExecutionPolicy Bypass -File \"$env:LOCALAPPDATA\\EarnWatchAgent\\agent.ps1\"' -ForegroundColor Red }\n"
+        "Start-Sleep -Seconds 4\nif (Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object CommandLine -like '*EarnWatchAgent*') { Write-Host \"EarnWatch-Agent laeuft und startet ab jetzt mit Windows.\" -ForegroundColor Green } else { Write-Host 'Der Agent ist gleich wieder beendet worden. Fehler anzeigen: powershell -NoProfile -ExecutionPolicy Bypass -File \"$env:LOCALAPPDATA\\EarnWatchAgent\\agent.ps1\"' -ForegroundColor Red }\n"
     )
 
 
@@ -397,7 +397,7 @@ def windows_update() -> str:
         + _WIN_STOP +
         "Set-Content -Path $f -Encoding UTF8 -Value $new\n"
         'Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$f`""\n'
-        "Start-Sleep -Seconds 4\nif (Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object CommandLine -like '*EarnWatchAgent*') { Write-Host \"EarnWatch-Agent ist aktualisiert und laeuft.\" -ForegroundColor Green }\nelse { Write-Host 'Der Agent ist gleich wieder beendet worden. Fehler anzeigen: powershell -NoProfile -ExecutionPolicy Bypass -File \"$env:LOCALAPPDATA\\EarnWatchAgent\\agent.ps1\"' -ForegroundColor Red }\n"
+        "Start-Sleep -Seconds 4\nif (Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object CommandLine -like '*EarnWatchAgent*') { Write-Host \"EarnWatch-Agent ist aktualisiert und laeuft.\" -ForegroundColor Green } else { Write-Host 'Der Agent ist gleich wieder beendet worden. Fehler anzeigen: powershell -NoProfile -ExecutionPolicy Bypass -File \"$env:LOCALAPPDATA\\EarnWatchAgent\\agent.ps1\"' -ForegroundColor Red }\n"
     )
 
 
