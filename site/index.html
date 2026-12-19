@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<title>EarnWatch – Alle passiven Einnahmen an einem Ort</title>
+<meta name="description" content="EarnWatch läuft auf deinem eigenen Server, fragt Bandbreiten-Apps und Mining-Pools ab und zeigt dir, was du verdienst – privat und sicher.">
+<meta name="theme-color" content="#07090c">
+<meta property="og:title" content="EarnWatch">
+<meta property="og:description" content="Alle passiven Einnahmen an einem Ort – selbst gehostet, privat und sicher.">
+<meta property="og:image" content="img/earnwatch-desktop.jpg">
+<link rel="icon" href="img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="i18n.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <a class="brand" href="#start"><img src="img/icon.svg" alt="" width="28" height="28"><span>EarnWatch</span></a>
+  <nav class="links">
+    <a href="#funktionen" data-i18n="nav.features">Funktionen</a>
+    <a href="#plattformen" data-i18n="nav.platforms">Plattformen</a>
+    <a href="#installieren" data-i18n="nav.install">Installieren</a>
+    <a href="#sicherheit" data-i18n="nav.security">Sicherheit</a>
+    <a href="#fragen" data-i18n="nav.faq">Fragen</a>
+  </nav>
+  <div class="right">
+    <label class="lang"><span class="sr" data-i18n="lang.label">Sprache</span>
+      <select id="lang" aria-label="Sprache"></select></label>
+    <a class="btn ghost sm" href="https://github.com/kryptostar10-source/earnwatch" rel="noopener">GitHub</a>
+  </div>
+</header>
+
+<main id="start">
+
+<section class="hero">
+  <div class="herobg" aria-hidden="true"></div>
+  <div class="wrap">
+    <p class="badge"><span class="dot"></span><span data-i18n="hero.badge">Kostenlos · selbst gehostet · ohne Tracker</span></p>
+    <h1 data-i18n="hero.title">Alle passiven Einnahmen an einem Ort.</h1>
+    <p class="lead" data-i18n="hero.sub">EarnWatch läuft auf deinem eigenen Server, fragt Bandbreiten-Apps und Mining-Pools ab und zeigt dir, was du heute, diese Woche und diesen Monat verdienst – privat und sicher.</p>
+    <div class="ctas">
+      <a class="btn primary" href="#installieren" data-i18n="hero.cta1">Jetzt installieren</a>
+      <a class="btn ghost" href="https://github.com/kryptostar10-source/earnwatch" rel="noopener" data-i18n="hero.cta2">Quellcode auf GitHub</a>
+    </div>
+    <ul class="stats">
+      <li><b>13</b><span data-i18n="stat.platforms">Plattformen</span></li>
+      <li><b>6</b><span data-i18n="stat.styles">Stile</span></li>
+      <li><b>100 %</b><span data-i18n="stat.selfhosted">auf deinem Server</span></li>
+      <li><b>0</b><span data-i18n="stat.trackers">Tracker</span></li>
+    </ul>
+    <figure class="shot">
+      <div class="chrome" aria-hidden="true"><i></i><i></i><i></i><span>earnwatch.local</span></div>
+      <img src="img/earnwatch-desktop.jpg" width="1800" height="1125" alt="EarnWatch Übersicht" data-i18n-alt="hero.alt">
+      <figcaption data-i18n="hero.note">Alle Bilder zeigen Beispieldaten.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="sec" id="funktionen">
+  <div class="wrap">
+    <h2 data-i18n="features.title">Das kann EarnWatch</h2>
+    <p class="sub" data-i18n="features.sub">Ein Dashboard für alles, was nebenbei Geld verdient – vom Bandbreiten-Teilen bis zum Mining-Rack.</p>
+    <div class="grid">
+      <article class="card"><span class="ic">💰</span><h3 data-i18n="f1.t">Einnahmen auf einen Blick</h3><p data-i18n="f1.d">Heute, Woche, Monat und Jahr, live mitlaufendes Guthaben, Monats-Prognose und Anteile je Plattform. Auszahlungen werden automatisch erkannt.</p></article>
+      <article class="card"><span class="ic">📊</span><h3 data-i18n="f2.t">Diagramme für jeden Tag</h3><p data-i18n="f2.d">Zeig oder tipp auf einen Tag und sieh sofort Guthaben und Verdienst – am PC und am Handy.</p></article>
+      <article class="card"><span class="ic">⛏️</span><h3 data-i18n="f3.t">Mining</h3><p data-i18n="f3.d">Duino-Coin, DigiByte und unMineable: Miner online, Hashrate, Guthaben und Shares live – je Miner und gesamt.</p></article>
+      <article class="card"><span class="ic">🖥️</span><h3 data-i18n="f4.t">Deine Rechner live</h3><p data-i18n="f4.d">Kleine Agenten für Windows, Linux und Raspberry Pi melden CPU, Arbeitsspeicher, Internet und welche Verdienst-Apps laufen – jede Sekunde.</p></article>
+      <article class="card"><span class="ic">⚡</span><h3 data-i18n="f5.t">Strom gegen Einnahmen</h3><p data-i18n="f5.d">Watt live, kWh pro Tag, Kosten zu deinem Strompreis – und ob sich ein Gerät wirklich lohnt.</p></article>
+      <article class="card"><span class="ic">🔔</span><h3 data-i18n="f6.t">Meldungen aufs Handy</h3><p data-i18n="f6.d">Auszahlung möglich, Login abgelaufen, Rechner offline oder Tageszusammenfassung – per ntfy oder Telegram.</p></article>
+      <article class="card"><span class="ic">🎨</span><h3 data-i18n="f7.t">Sechs Stile</h3><p data-i18n="f7.d">Liquid Glass, Frost, Folio, ein Desktop wie macOS und mehr – hell und dunkel, mit 3D- und animierten Hintergründen.</p></article>
+      <article class="card"><span class="ic">💻</span><h3 data-i18n="f8.t">App für Windows & Mac</h3><p data-i18n="f8.d">EarnWatch im eigenen Fenster – installiert mit einem Befehl, ohne Warnmeldung beim Öffnen.</p></article>
+    </div>
+    <figure class="phones">
+      <img src="img/earnwatch-iphone.jpg" width="1800" height="1125" loading="lazy" alt="EarnWatch auf dem iPhone" data-i18n-alt="phones.alt">
+    </figure>
+  </div>
+</section>
+
+<section class="sec alt" id="plattformen">
+  <div class="wrap">
+    <h2 data-i18n="platforms.title">Unterstützte Plattformen</h2>
+    <p class="sub" data-i18n="platforms.sub">Trag nur ein, was du nutzt. Den Rest blendest du mit einem Klick aus.</p>
+    <div class="cats">
+      <div class="cat">
+        <h3>🌐 <span data-i18n="cat.bw">Bandbreite teilen</span></h3>
+        <ul class="chips"><li>Honeygain</li><li>JumpTask</li><li>EarnApp</li><li>Pawns.app</li><li>Earn.fm</li><li>Grass</li><li>Bytelixir</li><li>Bitping</li><li>IdlePay</li><li>Wipter</li></ul>
+      </div>
+      <div class="cat">
+        <h3>⛏️ <span data-i18n="cat.mining">Mining</span></h3>
+        <ul class="chips"><li>Duino-Coin</li><li>DigiByte (HMPool)</li><li>unMineable</li></ul>
+      </div>
+    </div>
+    <p class="fine" data-i18n="platforms.note">EarnWatch ist ein unabhängiges Projekt und mit keiner dieser Plattformen verbunden.</p>
+  </div>
+</section>
+
+<section class="sec" id="installieren">
+  <div class="wrap">
+    <h2 data-i18n="install.title">In wenigen Minuten installiert</h2>
+    <p class="sub" data-i18n="install.sub">Auf deinem Heimserver, auf Umbrel oder als App am PC.</p>
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="docker">🐳 <span data-i18n="tab.docker">Server mit Docker</span></button>
+      <button role="tab" aria-selected="false" data-tab="umbrel">☂️ <span data-i18n="tab.umbrel">Umbrel</span></button>
+      <button role="tab" aria-selected="false" data-tab="desktop">💻 <span data-i18n="tab.desktop">App für Windows & Mac</span></button>
+    </div>
+
+    <div class="panel" data-panel="docker">
+      <ol class="steps">
+        <li><h4 data-i18n="d1.t">Herunterladen</h4><p data-i18n="d1.d">Im Terminal deines Linux-Servers (z. B. eine Ubuntu- oder Debian-VM auf Proxmox):</p>
+          <pre class="code"><code>sudo apt install -y git
+sudo git clone https://github.com/kryptostar10-source/earnwatch.git /opt/earnwatch
+cd /opt/earnwatch</code></pre></li>
+        <li><h4 data-i18n="d2.t">Installation starten</h4><p data-i18n="d2.d">Das Skript fragt nach einer freien IP-Adresse und richtet alles ein – bei den meisten Fragen reicht Enter.</p>
+          <pre class="code"><code>sudo bash install.sh</code></pre></li>
+        <li><h4 data-i18n="d3.t">Öffnen und anmelden</h4><p data-i18n="d3.d">Vom PC oder Handy die angezeigte Adresse öffnen, den Einrichtungs-Token eingeben und dein Konto anlegen.</p></li>
+      </ol>
+      <p class="fine" data-i18n="d.note">Docker fehlt noch? <code>curl -fsSL https://get.docker.com | sudo sh</code></p>
+    </div>
+
+    <div class="panel" data-panel="umbrel" hidden>
+      <ol class="steps">
+        <li><h4 data-i18n="u1.t">App Store hinzufügen</h4><p data-i18n="u1.d">In Umbrel: App Store → „⋯“ → Community App Stores → diesen Link einfügen → Add.</p>
+          <pre class="code"><code>https://github.com/kryptostar10-source/earnwatch</code></pre></li>
+        <li><h4 data-i18n="u2.t">Installieren</h4><p data-i18n="u2.d">Den „Kryptostar App Store“ öffnen → EarnWatch → Install.</p></li>
+        <li><h4 data-i18n="u3.t">Loslegen</h4><p data-i18n="u3.d">EarnWatch auf dem Startbildschirm öffnen und dein Konto anlegen – Umbrel schützt die App bereits.</p></li>
+      </ol>
+    </div>
+
+    <div class="panel" data-panel="desktop" hidden>
+      <ol class="steps">
+        <li><h4>🍎 Mac</h4><p data-i18n="m.d">Programm „Terminal“ öffnen und einfügen:</p>
+          <pre class="code"><code>curl -fsSL https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/desktop/install-mac.sh | bash</code></pre></li>
+        <li><h4>🪟 Windows</h4><p data-i18n="w.d">PowerShell öffnen und einfügen:</p>
+          <pre class="code"><code>irm https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/desktop/install-windows.ps1 | iex</code></pre></li>
+        <li><h4 data-i18n="a3.t">Verbinden</h4><p data-i18n="a3.d">Beim ersten Start die Adresse deines EarnWatch eingeben. Derselbe Befehl bringt die App später auf den neuesten Stand.</p></li>
+      </ol>
+      <p class="fine" data-i18n="a.note">Die Skripte prüfen die Prüfsumme jeder Datei und installieren nur für deinen Benutzer – ohne Administrator-Passwort.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec alt" id="sicherheit">
+  <div class="secbg" aria-hidden="true"></div>
+  <div class="wrap">
+    <h2 data-i18n="sec.title">Sicher von Anfang an</h2>
+    <p class="sub" data-i18n="sec.sub">Deine Zugangsdaten verlassen nie deinen Server.</p>
+    <ul class="checks">
+      <li data-i18n="s1">Zugangsdaten verschlüsselt gespeichert</li>
+      <li data-i18n="s2">Zwei-Faktor-Anmeldung, Face ID und Passkeys</li>
+      <li data-i18n="s3">Strenge Sicherheits-Header und Schutz vor fremden Anfragen</li>
+      <li data-i18n="s4">Rechner-Meldungen sind unterschrieben – Fälschungen werden abgelehnt</li>
+      <li data-i18n="s5">Von unterwegs über Tailscale, ohne Ports ins Internet zu öffnen</li>
+      <li data-i18n="s6">Verschlüsselte Backups, Umzug mit einer Datei</li>
+    </ul>
+  </div>
+</section>
+
+<section class="sec" id="fragen">
+  <div class="wrap narrow">
+    <h2 data-i18n="faq.title">Häufige Fragen</h2>
+    <details><summary data-i18n="q1">Was kostet EarnWatch?</summary><p data-i18n="a1">Nichts. EarnWatch ist kostenlos, ohne Abo und ohne Werbung. Der Quellcode liegt offen auf GitHub.</p></details>
+    <details><summary data-i18n="q2">Wo liegen meine Zugangsdaten?</summary><p data-i18n="a2">Nur auf deinem eigenen Server, verschlüsselt in der Datenbank. Es gibt keine Cloud und kein Konto bei uns.</p></details>
+    <details><summary data-i18n="q3">Was brauche ich dafür?</summary><p data-i18n="a3">Einen Rechner, der dauerhaft läuft: einen Linux-Server mit Docker (z. B. eine Proxmox-VM), einen Raspberry Pi oder Umbrel.</p></details>
+    <details><summary data-i18n="q4">Geht das auch von unterwegs?</summary><p data-i18n="a4">Ja – am sichersten mit Tailscale auf Server und Handy. EarnWatch muss dafür nicht ins offene Internet.</p></details>
+    <details><summary data-i18n="q5">Gibt es eine App fürs Handy?</summary><p data-i18n="a5">EarnWatch im Browser öffnen und „Zum Home-Bildschirm“ wählen – dann startet es wie eine App. Für Windows und Mac gibt es ein eigenes Programm.</p></details>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <a class="brand" href="#start"><img src="img/icon.svg" alt="" width="22" height="22"><span>EarnWatch</span></a>
+    <p data-i18n="foot.text">Unabhängiges Projekt. Keine Cookies, keine Tracker, keine externen Schriften.</p>
+    <a href="https://github.com/kryptostar10-source/earnwatch" rel="noopener" data-i18n="foot.gh">Quellcode auf GitHub</a>
+  </div>
+</footer>
+</body>
+</html>

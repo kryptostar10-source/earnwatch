@@ -9,7 +9,7 @@
 ![Selbst gehostet](https://img.shields.io/badge/selbst%20gehostet-100%25-22c55e)
 ![Plattformen](https://img.shields.io/badge/Plattformen-13-f59e0b)
 
-🇩🇪 **Deutsch** · 🇬🇧 [English](README.md)
+🌐 **[Webseite](https://kryptostar10-source.github.io/earnwatch/)** · 🇩🇪 **Deutsch** · 🇬🇧 [English](README.md)
 
 <img src="docs/screenshots/earnwatch-desktop.jpg" alt="EarnWatch Übersicht im Stil Liquid Glass" width="100%">
 
