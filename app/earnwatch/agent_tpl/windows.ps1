@@ -2,7 +2,7 @@
 # Läuft unsichtbar, braucht keine Admin-Rechte. Der Schlüssel unten wird NIE gesendet,
 # jede Meldung wird damit nur unterschrieben (HMAC-SHA256).
 # Sparsam: keine schweren Module (kein Get-NetAdapter), Krypto-Objekte nur einmal, Verdienst-Apps nur alle 5 s,
-# und alle 30 s wird nicht mehr benötigter Arbeitsspeicher an Windows zurückgegeben.
+# und alle 30 s räumt der Agent seinen Arbeitsspeicher auf.
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
 $mutex = New-Object System.Threading.Mutex($false, 'Local\EarnWatchAgent')
@@ -23,14 +23,8 @@ $script:mac = New-Object Security.Cryptography.HMACSHA256 -ArgumentList (,$Key)
 $script:rng = [Security.Cryptography.RandomNumberGenerator]::Create()
 $script:nb = New-Object byte[] 16
 
-# Nicht mehr benötigten Speicher freigeben (wie es Windows sonst erst bei Speichermangel macht)
-try {
-  Add-Type -Namespace EW -Name Mem -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool SetProcessWorkingSetSize(IntPtr h, IntPtr min, IntPtr max);'
-} catch { }
-$script:trim = [bool]('EW.Mem' -as [type])
-function Trim-Memory {
-  [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect()
-  if ($script:trim) { [void][EW.Mem]::SetProcessWorkingSetSize([Diagnostics.Process]::GetCurrentProcess().Handle, [IntPtr]-1, [IntPtr]-1) }
+# Nicht mehr benötigten Speicher freigeben (nur die normale .NET-Speicherbereinigung – keine Systemaufrufe)
+function Trim-Memory { [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect() }
 }
 
 function Send-Report([string]$json) {
