@@ -25,7 +25,6 @@ $script:nb = New-Object byte[] 16
 
 # Nicht mehr benötigten Speicher freigeben (nur die normale .NET-Speicherbereinigung – keine Systemaufrufe)
 function Trim-Memory { [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [GC]::Collect() }
-}
 
 function Send-Report([string]$json) {
   $bytes = [Text.Encoding]::UTF8.GetBytes($json)
@@ -157,8 +156,11 @@ while ($true) {
     if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
     $script:lastSend = Get-Date
     try { Send-Report $json }
-    catch [Net.WebException] {
-      if ($script:homeNet -and -not $script:lax -and ($_.Exception.Status -eq 'TrustFailure' -or $_.Exception.Status -eq 'SecureChannelFailure')) {
+    catch {
+      # PowerShell verpackt den Fehler (MethodInvocationException) – die eigentliche WebException steckt darin
+      $we = $_.Exception
+      while ($we -and -not ($we -is [Net.WebException])) { $we = $we.InnerException }
+      if ($script:homeNet -and -not $script:lax -and $we -and ($we.Status -eq 'TrustFailure' -or $we.Status -eq 'SecureChannelFailure')) {
         $script:lax = $true; Send-Report $json
       } else { throw }
     }
