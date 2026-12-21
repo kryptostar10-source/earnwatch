@@ -319,6 +319,12 @@ Werte einmal Leerlauf- und Volllast-Watt mit einer Messsteckdose ablesen und auf
 
 Auf **Speichern** drücken – die Seite stellt sofort um.
 
+**Großer Monitor (z. B. 32 Zoll):** Ab 1800 Pixel Fensterbreite nutzt die Übersicht automatisch die ganze Breite.
+Oben stehen Guthaben, Einnahmen und Heute/Woche/Monat/Jahr nebeneinander, darunter Diagramm und letzte Aktivität,
+weiter unten Mining und „Dein Jahr“ sowie die beiden Tabellen nebeneinander. Bei 4K ohne Skalierung (3840 Pixel)
+wird alles 1,5-fach dargestellt, damit die Schrift lesbar bleibt. Die übrigen Seiten stehen mittig.
+Fenster einfach maximieren oder im Browser mit **F11** auf Vollbild schalten.
+
 ---
 
 ## Als Programm für Windows & Mac

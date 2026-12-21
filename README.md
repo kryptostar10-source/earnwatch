@@ -320,6 +320,11 @@ read the idle and full-load watts once from a plug-in power meter and enter them
 
 Press **Speichern** (Save) – the page switches right away.
 
+**Large monitor (e.g. 32 inch):** from a window width of 1800 pixels the dashboard automatically uses the full width.
+Balance, earnings and today/week/month/year sit side by side at the top, the chart and recent activity below, then
+mining and "Dein Jahr" plus the two tables side by side. On 4K without scaling (3840 pixels) everything is shown at
+1.5× so the text stays readable. The other pages are centred. Just maximise the window or press **F11** for full screen.
+
 ---
 
 ## Desktop app for Windows & Mac

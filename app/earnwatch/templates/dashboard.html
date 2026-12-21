@@ -2,6 +2,7 @@
 {% from "_devices.html" import devchip %}
 {% from "_heat.html" import heatcard %}
 {% block title %}Übersicht · EarnWatch{% endblock %}
+{% block cclass %} dash{% endblock %}
 {% block head %}{% if d.has_data %}<link rel="stylesheet" href="/live.css">{% endif %}{% endblock %}
 {% block content %}
 {% set plabels = {'today':'Heute','week':'Woche','month':'Monat','year':'Jahr'} %}
@@ -297,7 +298,7 @@
   {% endif %}{% endfor %}
 </section>
 
-<section class="card" aria-label="Einnahmen nach Zeitraum">
+<section class="card zeitcard" aria-label="Einnahmen nach Zeitraum">
   <div class="cardhead"><h2>Nach Zeitraum</h2></div>
   <div class="tablewrap">
   <table>

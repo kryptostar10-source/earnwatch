@@ -34,15 +34,22 @@
       b.appendChild(d);
     }
   }
+  // Vergrößerung der ganzen Seite (4K-Bildschirm, siehe style.css): Maus-Koordinaten sind Bildschirm-Pixel,
+  // left/top der Blase werden aber noch mit der Vergrößerung multipliziert.
+  function zoom() {
+    var r = document.documentElement, w = r.offsetWidth;
+    var z = w ? r.getBoundingClientRect().width / w : 1;
+    return z > 0.25 && z < 4 ? z : 1;
+  }
   function place(x, y) {
-    var b = box(), w = b.offsetWidth, h = b.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+    var b = box(), z = zoom(), w = b.offsetWidth * z, h = b.offsetHeight * z, vw = window.innerWidth, vh = window.innerHeight;
     var left = x + 14, top = y - h - 12;
     if (left + w > vw - 8) left = x - w - 14;
     if (left < 8) left = Math.max(8, Math.min(vw - w - 8, x - w / 2));
     if (top < 8) top = y + 18;
     if (top + h > vh - 8) top = vh - h - 8;
-    b.style.left = left + "px";
-    b.style.top = top + "px";
+    b.style.left = left / z + "px";
+    b.style.top = top / z + "px";
   }
   function show(el, x, y) {
     if (cur !== el) {

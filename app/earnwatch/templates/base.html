@@ -107,7 +107,7 @@
       <span class="small muted">{% if status.next_in is none %}Erster Abruf läuft gleich{% elif status.next_in < 1 %}Nächster Abruf gleich{% else %}Nächster Abruf in {{ status.next_in }} Min{% endif %}</span>
     </div>
   </nav>
-  <main class="content">
+  <main class="content{% block cclass %}{% endblock %}">
     {% if side_pcs or pc_live %}<script src="/static/live-pcs.js?v={{ asset_v }}" defer></script>{% endif %}
     <script src="/static/live-duco.js?v={{ asset_v }}" defer></script>
     <script src="/static/chart-tip.js?v={{ asset_v }}" defer></script>
