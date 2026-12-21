@@ -1509,10 +1509,13 @@ async def api_widget(request: Request):
         return JSONResponse({"error": "ungültiger Schlüssel"}, status_code=401)
     d = stats.compute("day", "today")
     t = d["totals"]
-    code, _ = charts.currency()
+    code, rate = charts.currency()
     top = sorted((p for p in d["platforms"] if p["configured"] and p["fac"]), key=lambda p: -p["today"] * p["fac"])[:4]
     return JSONResponse({
         "currency": code,
+        "today": round(t["today"] * rate, 5),
+        # Tageseinnahmen der letzten 30 Tage (ältester zuerst, heute zuletzt) – wie die Säulen der Guthaben-Karte
+        "days": [round(v * rate, 5) for v in d["hero_spark"]],
         "balance": round(t["balance"], 4), "balance_fmt": charts.money(t["balance"]),
         "today_fmt": charts.money(t["today"]), "week_fmt": charts.money(t["week"]),
         "month_fmt": charts.money(t["month"]),
