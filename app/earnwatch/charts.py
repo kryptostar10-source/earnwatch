@@ -7,7 +7,7 @@ from html import escape
 from markupsafe import Markup
 
 from .collectors import PLATFORMS
-from .stats import TZ
+from .stats import MONTHS, TZ
 
 
 def _nice_max(v: float) -> float:
@@ -44,15 +44,15 @@ def reset_currency_cache() -> None:
     _cur["ts"] = 0.0
 
 
-def money(v: float) -> str:
-    """USD-Betrag in der gewählten Anzeige-Währung formatieren."""
+def money(v: float, dec: int | None = None) -> str:
+    """USD-Betrag in der gewählten Anzeige-Währung formatieren (ohne Angabe: 2 Nachkommastellen, unter 1 drei)."""
     code, rate = currency()
     sign = "-" if v < 0 else ""
     v = abs(v) * rate
+    txt = f"{v:,.{(2 if v >= 1 else 3) if dec is None else dec}f}"
     if code == "EUR":
-        txt = f"{v:,.2f}" if v >= 1 else f"{v:.3f}"
         return sign + txt.replace(",", "X").replace(".", ",").replace("X", ".") + " €"
-    return f"{sign}${v:,.2f}" if v >= 1 else f"{sign}${v:.3f}"
+    return f"{sign}${txt}"
 
 
 def amount(v: float | None, unit: str) -> str:
@@ -105,20 +105,6 @@ def bar_chart(bars: list[dict], width=860, height=280) -> Markup:
         if n <= 14 or i % max(1, n // 10) == 0 or i == n - 1:
             out.append(f'<text x="{pad_l + i * slot + slot / 2:.1f}" y="{height - 8}" class="axis" '
                        f'text-anchor="middle">{escape(b["label"])}</text>')
-    out.append("</svg>")
-    return Markup("".join(out))
-
-
-def hero_spark(values: list[float], width=420, height=56) -> Markup:
-    """Mini-Säulen der letzten 30 Tage für die Guthaben-Karte."""
-    n = len(values) or 1
-    vmax = max(values) if values and max(values) > 0 else 1
-    gap = 3
-    bw = (width - gap * (n - 1)) / n
-    out = [f'<svg viewBox="0 0 {width} {height}" preserveAspectRatio="none" class="herospark" aria-hidden="true">']
-    for i, v in enumerate(values):
-        bh = max(3, height * (v / vmax))
-        out.append(f'<rect x="{i * (bw + gap):.1f}" y="{height - bh:.1f}" width="{bw:.1f}" height="{bh:.1f}" rx="2"/>')
     out.append("</svg>")
     return Markup("".join(out))
 
@@ -552,40 +538,100 @@ def line_compare(bars: list[dict], width=860, height=280) -> Markup:
     return Markup("".join(out))
 
 
-def folio_area(days: list, values: list[float], width=1000, height=240) -> Markup:
-    """Großes, ruhiges Flächendiagramm wie bei Wealthfolio: aufsummierte Einnahmen über den Zeitraum."""
-    if len(values) < 2:
+def _monotone(pts: list[tuple[float, float]]) -> str:
+    """Weiche Linie, die nie über die Punkte hinausschießt – auch nicht beim steilen Abfall nach einer Auszahlung."""
+    slope = [(b[1] - a[1]) / (b[0] - a[0]) for a, b in zip(pts, pts[1:])]
+    tan = [slope[0]] + [2 * a * b / (a + b) if a * b > 0 else 0.0 for a, b in zip(slope, slope[1:])] + [slope[-1]]
+    d = f"M{pts[0][0]:.1f},{pts[0][1]:.1f}"
+    for (x0, y0), (x1, y1), t0, t1 in zip(pts, pts[1:], tan, tan[1:]):
+        h = (x1 - x0) / 3
+        d += f" C{x0 + h:.1f},{y0 + t0 * h:.1f} {x1 - h:.1f},{y1 - t1 * h:.1f} {x1:.1f},{y1:.1f}"
+    return d
+
+
+def _from_zero(lo: float, hi: float) -> bool:
+    """Verlauf ab 0 zeichnen? Nur bei kleinen Änderungen zeigt er einen Ausschnitt – sonst sähe man eine flache Linie."""
+    return lo < hi * 0.75 or hi - lo <= hi * 0.005
+
+
+def _money_scale(lo: float, hi: float) -> tuple[list[float], int]:
+    """Skalenwerte für einen Verlauf (in USD, aber rund in der Anzeige-Währung) und ihre Nachkommastellen."""
+    rate = currency()[1]
+    lo, hi = 0.0 if _from_zero(lo, hi) else lo * rate, hi * rate
+    span = max(hi - lo, 0.01)
+    step = 10.0 ** math.floor(math.log10(span / 5))
+    step *= next(m for m in (1, 2, 5, 10) if span / (m * step) <= 5)
+    first = math.floor(lo / step + 1e-9)
+    last = max(math.ceil(hi / step - 1e-9), first + 1)
+    return [k * step / rate for k in range(first, last + 1)], 0 if step >= 1 else 2 if step >= 0.01 else 3
+
+
+def _balance_tip(d: dt.date, balance: float, earned: float, paid: list[tuple[str, float]]) -> str:
+    tip = [f"{WEEKDAYS[d.weekday()]} {d:%d.%m.%Y}", f"Guthaben: {money(balance)}",
+           f"Verdient: {'+' + money(earned) if earned > 0 else 'nichts'}"]
+    return escape("\n".join(tip + [f"Ausgezahlt: {money(v)} ({name})" for name, v in paid]))
+
+
+def folio_area(history: list[tuple], earned: dict, paid: dict) -> Markup:
+    """Großes, ruhiges Flächendiagramm wie bei Wealthfolio: Guthaben je Tag, Auszahlungen als Abfall mit Punkt.
+
+    Alles steht in Prozent statt in einer festen viewBox: So bleiben Punkte rund und Schrift lesbar, egal wie breit.
+    """
+    if len(history) < 2:
         return Markup('<p class="muted small">Noch zu wenig Tage für den Verlauf.</p>')
-    cum, s = [], 0.0
-    for v in values:
-        s += v
-        cum.append(s)
-    vmin, vmax = 0.0, max(cum) or 1.0
-    top, bot = 16, height - 24
-    n = len(cum)
-    xs = [i * width / (n - 1) for i in range(n)]
-    ys = [bot - (c - vmin) / (vmax - vmin) * (bot - top) for c in cum]
-    pts = list(zip(xs, ys))
-    line = _smooth(pts)
-    area = f"{line} L{width:.1f},{bot:.1f} L0,{bot:.1f} Z"
-    # unsichtbare Spalten mit Tooltip (Datum + Stand)
-    colw = width / n
-    hits = "".join(
-        f'<g class="fhit"><rect x="{max(0, x - colw / 2):.1f}" y="0" width="{colw:.1f}" height="{height}"/>'
-        f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{top}" y2="{bot}"/><circle cx="{x:.1f}" cy="{y:.1f}" r="4.5"/>'
-        f'<title>{escape(d.strftime("%d.%m.%Y"))}: {escape(money(c))} (+{escape(money(v))})</title></g>'
-        for x, y, c, v, d in zip(xs, ys, cum, values, days))
-    lbl = (f'<text x="0" y="{height - 4}" class="flbl">{escape(days[0].strftime("%d.%m."))}</text>'
-           f'<text x="{width}" y="{height - 4}" class="flbl" text-anchor="end">{escape(days[-1].strftime("%d.%m."))}</text>')
-    ex, ey = pts[-1]
-    return Markup(
-        f'<svg class="folioarea" viewBox="0 0 {width} {height}" role="img" '
-        f'aria-label="Verdient im Zeitraum: {escape(money(cum[-1]))}">'
-        '<defs><linearGradient id="fgrad" x1="0" y1="0" x2="0" y2="1">'
-        '<stop offset="0" class="fs1"/><stop offset="1" class="fs2"/></linearGradient></defs>'
-        f'<line class="fbase" x1="0" x2="{width}" y1="{bot}" y2="{bot}"/>'
-        f'<path class="farea" d="{area}"/><path class="fline" d="{line}"/>'
-        f'<circle class="fend" cx="{ex:.1f}" cy="{ey:.1f}" r="5"/>{lbl}{hits}</svg>')
+    days, values = zip(*history)
+    ticks, dec = _money_scale(min(values), max(values))
+    n = len(days) - 1
+    pts = [(100 * i / n, 100 * (ticks[-1] - v) / (ticks[-1] - ticks[0])) for i, v in enumerate(values)]
+    line = _monotone([(x * 10, y * 10) for x, y in pts])
+    out = ['<svg class="folioarea" role="img" '
+           f'aria-label="Guthaben vom {days[0]:%d.%m.%Y} bis {days[-1]:%d.%m.%Y}: von {money(values[0])} auf {money(values[-1])}">'
+           '<defs><linearGradient id="fgrad" x1="0" y1="0" x2="0" y2="1">'
+           '<stop offset="0" class="fs1"/><stop offset="1" class="fs2"/></linearGradient></defs>']
+    for i, v in enumerate(ticks):
+        y = 100 - 100 * i / (len(ticks) - 1)
+        out.append(f'<line class="fbase" x1="0" x2="100%" y1="{y:.2f}%" y2="{y:.2f}%"/>'
+                   f'<text class="flbl" x="-10" y="{y:.2f}%" dy=".35em" text-anchor="end">{money(v, dec)}</text>')
+    parts = n if n <= 7 else 5   # Beschriftung unten: Wochentage, Tage oder Monate
+    for i in sorted({round(n * k / parts) for k in range(parts + 1)}):
+        d = days[i]
+        txt = WEEKDAYS[d.weekday()] if n <= 7 else f"{d:%d.%m.}" if n <= 200 else MONTHS[d.month - 1]
+        out.append(f'<text class="flbl" x="{pts[i][0]:.2f}%" y="100%" dy="20" '
+                   f'text-anchor="{"start" if i == 0 else "end" if i == n else "middle"}">{txt}</text>')
+    out.append('<svg viewBox="0 0 1000 1000" preserveAspectRatio="none" width="100%" height="100%">'
+               f'<path class="farea" d="{line} L1000,1000 L0,1000 Z"/><path class="fline" d="{line}"/></svg>'
+               f'<circle class="fend" cx="100%" cy="{pts[-1][1]:.2f}%" r="5"/>')
+    # Punkt an jedem Auszahlungstag; der erste Tag ist nur der Ausgangsstand
+    out += [f'<circle class="fpay" cx="{x:.2f}%" cy="{y:.2f}%" r="4.5"/>' for d, (x, y) in list(zip(days, pts))[1:] if paid.get(d)]
+    # unsichtbare Spalten mit Tagesinfo
+    for d, v, (x, y) in zip(days, values, pts):
+        x0, x1 = max(0, x - 50 / n), min(100, x + 50 / n)
+        out.append(f'<g class="fhit"><rect x="{x0:.2f}%" y="0" width="{x1 - x0:.2f}%" height="100%"/>'
+                   f'<line x1="{x:.2f}%" x2="{x:.2f}%" y1="0" y2="100%"/><circle cx="{x:.2f}%" cy="{y:.2f}%" r="4.5"/>'
+                   f'<title>{_balance_tip(d, v, earned.get(d, 0.0), paid.get(d, []))}</title></g>')
+    out.append("</svg>")
+    return Markup("".join(out))
+
+
+def hero_spark(history: list[tuple], earned: dict, paid: dict, width=420, height=56) -> Markup:
+    """Kleiner Guthaben-Verlauf der letzten 30 Tage für die Guthaben-Karte – fällt bei Auszahlungen."""
+    if len(history) < 2:
+        return Markup("")
+    days, values = zip(*history)
+    lo, hi = min(values), max(values)
+    lo = 0.0 if _from_zero(lo, hi) else lo - (hi - lo) * 0.3
+    n = len(days) - 1
+    pts = [(width * i / n, height - (v - lo) / ((hi - lo) or 1) * height) for i, v in enumerate(values)]
+    line = _monotone(pts)
+    out = [f'<svg viewBox="0 0 {width} {height}" preserveAspectRatio="none" class="herospark" role="img" '
+           f'aria-label="Guthaben der letzten {n} Tage: von {money(values[0])} auf {money(values[-1])}">'
+           f'<path class="ha" d="{line} L{width},{height} L0,{height} Z"/><path class="hl" d="{line}"/>']
+    for d, v, (x, _) in zip(days, values, pts):
+        x0, x1 = max(0, x - width / n / 2), min(width, x + width / n / 2)
+        out.append(f'<rect class="hit" x="{x0:.1f}" y="0" width="{x1 - x0:.1f}" height="{height}">'
+                   f'<title>{_balance_tip(d, v, earned.get(d, 0.0), paid.get(d, []))}</title></rect>')
+    out.append("</svg>")
+    return Markup("".join(out))
 
 
 def pc_spark(points: list, vmax: float | None = None, cls: str = "", width=240, height=40) -> Markup:

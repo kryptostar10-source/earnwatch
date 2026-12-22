@@ -144,8 +144,12 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:var(--pill)}
 .herocard .tag{font-size:12px;padding:5px 11px;border-radius:var(--pill);background:rgba(10,13,17,.1);border:1px solid rgba(10,13,17,.08)}
 .herocard .big{font-family:var(--num);font-size:clamp(42px,5vw,60px);font-weight:700;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
 .herocard .eur{font-family:var(--num);font-size:15px;opacity:.7}
-.herospark{margin-top:auto;width:100%;height:56px;display:block}
-.herospark rect{fill:rgba(10,13,17,.78)}
+/* Guthaben der letzten 30 Tage, Farbe je Stil über „color“ */
+.herospark{margin-top:auto;flex:1 1 64px;min-height:64px;max-height:170px;width:100%;display:block;overflow:visible;color:rgba(10,13,17,.8)}
+.herospark .ha{fill:currentColor;opacity:.16}
+.herospark .hl{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+.herospark .hit{fill:transparent}
+.herospark .hit:hover,.herospark .hit.on{fill:currentColor;fill-opacity:.12}
 .periodcard{display:flex;flex-direction:column;gap:18px}
 .periodcard .cardhead{margin:0}
 .periodcard .big{font-family:var(--num);font-size:clamp(38px,4.4vw,52px);font-weight:700;letter-spacing:-.04em;line-height:1;font-variant-numeric:tabular-nums}
@@ -506,7 +510,7 @@ textarea.code{display:block;width:100%;margin-top:6px;padding:14px;border:1px so
 [data-style=nothing] .herocard{background:var(--glass-2);color:var(--text);border:1px solid var(--edge);box-shadow:none}
 [data-style=nothing] .herocard::after{display:none}
 [data-style=nothing] .herocard .tag{background:var(--glass-3);color:var(--text);border:1px solid var(--edge)}
-[data-style=nothing] .herospark rect{fill:var(--accent)}
+[data-style=nothing] .herospark{color:var(--accent)}
 [data-style=nothing] .livedot.dark{background:var(--accent);box-shadow:0 0 0 3px var(--err-bg)}
 [data-style=nothing] .livedot{background:var(--accent);box-shadow:0 0 8px var(--accent)}
 /* KPI aktiv, Logo, Plattform-Hero */
@@ -586,7 +590,7 @@ textarea.code{display:block;width:100%;margin-top:6px;padding:14px;border:1px so
   border:1px solid rgba(255,255,255,.75);box-shadow:inset 0 1px 0 #fff,var(--shadow)}
 [data-style=frost] .herocard::after{display:none}
 [data-style=frost] .herocard .tag{background:rgba(255,255,255,.7);color:var(--text);border:1px solid rgba(255,255,255,.9)}
-[data-style=frost] .herospark rect{fill:#1c1c1e}
+[data-style=frost] .herospark{color:#1c1c1e}
 [data-style=frost] .livedot.dark{background:#17803f;box-shadow:0 0 0 3px rgba(52,199,89,.25)}
 [data-style=frost] .kpi[aria-current=page]{background:linear-gradient(160deg,rgba(255,255,255,.82),rgba(255,255,255,.55));border-color:#fff}
 /* Kennzahl-Karten wie im Video: Icon-Kachel + Prozent-Badge */
@@ -671,12 +675,12 @@ textarea.code{display:block;width:100%;margin-top:6px;padding:14px;border:1px so
 [data-style=peach] .herocard .top,[data-style=peach] .sectionhead h2,[data-style=peach] th{
   text-transform:uppercase;letter-spacing:.08em;font-size:12px;font-weight:600;color:var(--muted)}
 [data-style=peach] h1{font-weight:600;letter-spacing:-.02em}
-/* Hero: Creme statt Lindgrün, Säulen orange */
+/* Hero: Creme statt Lindgrün, Verlauf orange */
 [data-style=peach] .herocard{background:linear-gradient(165deg,rgba(255,252,248,.92),rgba(255,244,230,.7));color:var(--text);
   border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 0 #fff,var(--shadow)}
 [data-style=peach] .herocard::after{display:none}
 [data-style=peach] .herocard .tag{background:rgba(255,138,31,.12);color:#c45f00;border:1px solid rgba(255,138,31,.3)}
-[data-style=peach] .herospark rect{fill:#ff8a1f}
+[data-style=peach] .herospark{color:#ff8a1f}
 [data-style=peach] .livedot.dark{background:#22b35e;box-shadow:0 0 0 3px rgba(34,179,94,.2)}
 /* Kennzahlen: Kurve oben rechts, Prozent farbig */
 [data-style=peach] .kpi{position:relative;min-height:128px}
@@ -813,7 +817,7 @@ input[type=file].fileinput::file-selector-button{margin-right:10px;padding:7px 1
   --seg-on:#0d0f14;--seg-on-ink:#fff;--link:#0d0f14;--link-hi:#000;
   --mobile-bar:rgba(238,240,245,.82);--tabbar:rgba(255,255,255,.72);--solid:#f6f7fa;--hm0:rgba(13,15,20,.06);
   --heatc:#10b981;
-  --fline:#10b981;--ffill:rgba(16,185,129,.28);--fup:#0f8a5f;
+  --fline:#10b981;--ffill:rgba(16,185,129,.28);--fup:#0f8a5f;--fpay:#b45309;
   --num:-apple-system,BlinkMacSystemFont,"SF Pro Display","Sora",system-ui,sans-serif;
   color-scheme:light;
 }
@@ -835,7 +839,7 @@ input[type=file].fileinput::file-selector-button{margin-right:10px;padding:7px 1
   --field:rgba(0,0,0,.3);--gridc:rgba(255,255,255,.07);--hover:rgba(255,255,255,.05);--avg:rgba(255,255,255,.5);
   --seg-on:#f4f5f8;--seg-on-ink:#07080c;--link:#f4f5f8;--link-hi:#fff;
   --mobile-bar:rgba(10,11,16,.85);--tabbar:rgba(26,28,36,.72);--solid:#14161d;--hm0:rgba(255,255,255,.06);
-  --fline:#34d399;--ffill:rgba(52,211,153,.3);--fup:#4ade9f;
+  --fline:#34d399;--ffill:rgba(52,211,153,.3);--fup:#4ade9f;--fpay:#ffc690;
   color-scheme:dark}
   :root[data-style=folio][data-theme=auto] body::before{background:
     radial-gradient(46vw 40vw at 6% 0%,rgba(59,130,246,.32),transparent 70%),
@@ -854,7 +858,7 @@ input[type=file].fileinput::file-selector-button{margin-right:10px;padding:7px 1
   --field:rgba(0,0,0,.3);--gridc:rgba(255,255,255,.07);--hover:rgba(255,255,255,.05);--avg:rgba(255,255,255,.5);
   --seg-on:#f4f5f8;--seg-on-ink:#07080c;--link:#f4f5f8;--link-hi:#fff;
   --mobile-bar:rgba(10,11,16,.85);--tabbar:rgba(26,28,36,.72);--solid:#14161d;--hm0:rgba(255,255,255,.06);
-  --fline:#34d399;--ffill:rgba(52,211,153,.3);--fup:#4ade9f;
+  --fline:#34d399;--ffill:rgba(52,211,153,.3);--fup:#4ade9f;--fpay:#ffc690;
   color-scheme:dark}
 :root[data-style=folio][data-theme=dark] body::before{background:
     radial-gradient(46vw 40vw at 6% 0%,rgba(59,130,246,.32),transparent 70%),
@@ -883,16 +887,20 @@ input[type=file].fileinput::file-selector-button{margin-right:10px;padding:7px 1
 .folio-big{font-family:var(--num);font-size:clamp(40px,6vw,66px);font-weight:300;letter-spacing:-.045em;line-height:1;font-variant-numeric:tabular-nums}
 .folio-chg{margin-top:12px;font-size:13.5px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}
 .fup{color:var(--fup);font-weight:650}.fflat{color:var(--faint)}
-.folio-chg .fup{background:var(--ok-bg);padding:3px 9px;border-radius:var(--pill)}
+.folio-chg .fup,.folio-chg .fpaid{background:var(--ok-bg);padding:3px 9px;border-radius:var(--pill)}
+.folio-chg .fpaid{background:var(--warn-bg);color:var(--fpay);font-weight:650}
 .folio-sep{color:var(--faint)}
 .folio-seg a{min-width:46px;text-align:center}
-.folio-chart{margin:16px -6px 0}
-.folioarea{display:block;width:100%;height:auto;overflow:visible}
+.folio-chart{margin-top:22px}
+/* Beträge stehen links neben, Tage unter dem Diagramm */
+.folioarea{display:block;width:calc(100% - 46px);height:clamp(170px,17vw,232px);margin:0 0 32px 46px;overflow:visible}
+.folioarea svg{overflow:visible}
 .folioarea .fs1{stop-color:var(--fline);stop-opacity:.32}.folioarea .fs2{stop-color:var(--fline);stop-opacity:0}
 .folioarea .farea{fill:url(#fgrad)}
 .folioarea .fline{fill:none;stroke:var(--fline);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
 .folioarea .fbase{stroke:var(--line);stroke-width:1;stroke-dasharray:3 5}
 .folioarea .fend{fill:var(--fline);stroke:var(--solid);stroke-width:3}
+.folioarea .fpay{fill:var(--fpay);stroke:var(--solid);stroke-width:2.5}
 .folioarea .flbl{fill:var(--faint);font-size:12px;font-family:var(--sans)}
 .folioarea .fhit rect{fill:transparent}
 .folioarea .fhit line,.folioarea .fhit circle{opacity:0;transition:opacity .12s}

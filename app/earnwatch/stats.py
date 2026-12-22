@@ -94,6 +94,36 @@ def _is_reversal(pay: dict, b0: float, t1: int, b1: float) -> bool:
     return abs(b1 - before) <= max(0.10, before * 0.05)
 
 
+def balance_history(platforms: list[dict], by_pf: dict, stand: dict, imported: dict,
+                    today: dt.date) -> list[tuple[dt.date, float]]:
+    """Gesamtes Guthaben am Ende jedes Tages (USD): steigt mit den Einnahmen und fällt bei Auszahlungen.
+
+    Beginnt mit dem ersten eigenen Messwert (höchstens ein Jahr zurück). Der letzte Wert ist genau „Guthaben gesamt“;
+    Coins sind durchgehend mit dem heutigen Kurs umgerechnet. Kommt eine Plattform später dazu, zählt ihr erster Stand
+    auch schon davor – sonst sähe das Eintragen wie eine große Einnahme aus.
+    """
+    if not platforms:
+        return []
+    start = max(min(min(stand[p["id"]]) for p in platforms), today - dt.timedelta(days=370))
+    days = [start + dt.timedelta(days=i) for i in range((today - start).days + 1)]
+    total = [0.0] * len(days)
+    for p in platforms:
+        known = list({min(d, today): v for d, v in sorted(stand[p["id"]].items())}.items())   # ging die Uhr vor: heute
+        value = by_pf[p["id"]][0][1]
+        for i in range(len(days) - 1, -1, -1):
+            if days[i] < known[0][0]:
+                total[i] += value * p["fac"]
+                # Tageswerte, die der Anbieter für die Zeit vor dem ersten Abruf mitliefert (Honeygain), abziehen
+                value = max(0.0, value - imported.get(p["id"], {}).get(days[i].isoformat(), 0.0))
+        n = 0
+        for i, d in enumerate(days):
+            while n < len(known) and known[n][0] <= d:
+                n += 1
+            if n:   # letzter bekannter Stand – auch an Tagen ohne Abruf
+                total[i] += known[n - 1][1] * p["fac"]
+    return list(zip(days, total))
+
+
 def compute(view: str = "day", period: str = "week") -> dict:
     rows = db.snapshots()
     hidden = db.hidden_platforms()   # ausgeblendete Plattformen tauchen nirgends auf
@@ -105,6 +135,7 @@ def compute(view: str = "day", period: str = "week") -> dict:
     today = dt.datetime.now(TZ).date()
     daily: dict[str, dict[dt.date, float]] = {}
     payouts: list[dict] = []
+    stand: dict[str, dict[dt.date, float]] = {}   # letzter Kontostand jedes Tages (für den Guthaben-Verlauf)
     first_day = None
     for pf, pts in by_pf.items():
         on_drop = PLATFORMS.get(pf, {}).get("on_drop", "payout")
@@ -115,6 +146,7 @@ def compute(view: str = "day", period: str = "week") -> dict:
             except (ValueError, TypeError, AttributeError):
                 min_pay = 0
         d = defaultdict(float)
+        st = stand[pf] = {day_of(pts[0][0]): pts[0][1]}
         last_pay = None   # letzte erkannte Auszahlung dieser Plattform (für Rücksprünge)
         for (t0, b0), (t1, b1) in zip(pts, pts[1:]):
             delta = b1 - b0
@@ -124,6 +156,9 @@ def compute(view: str = "day", period: str = "week") -> dict:
                     # abgelehnt oder kurz falscher Wert vom Anbieter) → war keine Auszahlung, Rücksprung ist kein Verdienst.
                     payouts.remove(last_pay["entry"])
                     d[day_of(t1)] += (b1 - last_pay["before"]) - (b0 - last_pay["after"])
+                    for k in st:   # auch im Verlauf keine Delle zeigen
+                        if k >= day_of(last_pay["ts"]):
+                            st[k] += last_pay["before"] - last_pay["after"]
                     last_pay = None
                 else:
                     d[day_of(t1)] += delta
@@ -137,6 +172,7 @@ def compute(view: str = "day", period: str = "week") -> dict:
                 # Kleine Korrektur des Anbieters (z. B. EarnApp verrechnet Traffic nach) – keine Auszahlung.
                 # Als Minus am selben Tag verbuchen, sonst würde das Geld beim Wiederanstieg doppelt zählen.
                 d[day_of(t1)] += delta
+            st[day_of(t1)] = b1
         daily[pf] = d
         if pts:
             fd = day_of(pts[0][0])
@@ -145,7 +181,8 @@ def compute(view: str = "day", period: str = "week") -> dict:
     # Vom Anbieter gelieferte Tageswerte (z. B. Honeygain, letzte 30 Tage) einrechnen:
     # vor dem ersten eigenen Messwert ersetzen sie die fehlenden Daten, am ersten Messtag
     # gilt der größere Wert (unser erster Tag ist ja nur teilweise gemessen).
-    for pf, days in db.imported_history().items():
+    imported = db.imported_history()
+    for pf, days in imported.items():
         pts = by_pf.get(pf, [])
         first = day_of(pts[0][0]) if pts else today + dt.timedelta(days=1)
         d = daily.setdefault(pf, defaultdict(float))
@@ -296,6 +333,14 @@ def compute(view: str = "day", period: str = "week") -> dict:
         heat_days[d] = sum(daily.get(p["id"], {}).get(d, 0.0) * p["fac"]
                            for p in platforms if p["fac"] is not None and p["configured"])
 
+    # Guthaben-Verlauf und Auszahlungen je Tag – mit denselben Plattformen wie „Guthaben gesamt“
+    counted = {p["id"]: p for p in platforms if p["fac"] is not None and p["configured"] and not p["lifetime"] and p["id"] in stand}
+    history = balance_history(list(counted.values()), by_pf, stand, imported, today)
+    history_paid = defaultdict(list)
+    for x in payouts:
+        if p := counted.get(x["platform"]):
+            history_paid[day_of(x["ts"])].append((p["name"], x["amount"] * p["fac"]))
+
     if period not in periods:
         period = "week"
     cur, prev = totals[period], totals["prev_" + period]
@@ -336,6 +381,8 @@ def compute(view: str = "day", period: str = "week") -> dict:
         "chart": chart,
         "chart_sum": chart_sum,
         "balance_series": balance_series,
+        "history": history,            # [(Tag, Guthaben am Tagesende)]
+        "history_paid": history_paid,  # {Tag: [(Plattform, Betrag)]}
         "payouts": payouts[:25],
         "totals": totals,
         "has_data": bool(rows),

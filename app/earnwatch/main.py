@@ -820,13 +820,14 @@ async def dashboard(request: Request):
     duino = next((p for p in data["platforms"] if p["id"] == "duinocoin"), None)
     dgb = next((p for p in data["platforms"] if p["id"] == "digibyte" and p["configured"]), None)
     unm = next((p for p in data["platforms"] if p["id"] == "unmineable" and p["configured"]), None)
-    # Folio (Wealthfolio-Look): großer Verlauf über wählbaren Zeitraum
+    # Guthaben-Verlauf: groß über wählbaren Zeitraum (Folio, Desktop), klein über 30 Tage in der Guthaben-Karte.
+    # Jeweils ein Tag mehr – mit diesem Stand beginnt der Zeitraum.
     frange = request.query_params.get("range", "3m")
     fdays_n = {"1w": 7, "1m": 30, "3m": 90, "1y": 365}.get(frange)
     if not fdays_n:
         frange, fdays_n = "3m", 90
-    fdays = sorted(data["heat"])[-fdays_n:]
-    fvals = [data["heat"][d] for d in fdays]
+    fstart = sorted(data["heat"])[-fdays_n]
+    heat, paid = data["heat"], data["history_paid"]
     # Begrüßung: nur beim „Öffnen“ der App (erster Aufruf oder > 30 Min. nicht da gewesen)
     seen = request.session.get("seen", 0)
     intro = not isinstance(seen, (int, float)) or time.time() - seen > 1800
@@ -844,14 +845,15 @@ async def dashboard(request: Request):
         "greeting": greeting,
         "today_str": f"{weekdays[now.weekday()]}, {now.day}. {months[now.month - 1]}",
         "bar_svg": charts.bar_chart(data["chart"]),
-        "folio_svg": charts.folio_area(fdays, fvals),
+        "folio_svg": charts.folio_area(data["history"][-fdays_n - 1:], heat, paid),
         "pcs": agents.overview(),
         "folio_range": frange,
-        "folio_gain": sum(fvals),
+        "folio_gain": sum(v for d, v in heat.items() if d >= fstart),
+        "folio_paid": sum(v for d, items in paid.items() if d >= fstart for _, v in items),
         "intro": intro,
         "line_svg": charts.line_compare(data["chart"]),
         "heat_svg": charts.heatmap(data["heat"]),
-        "hero_svg": charts.hero_spark(data["hero_spark"]),
+        "hero_svg": charts.hero_spark(data["history"][-31:], heat, paid),
         "share_svg": charts.share_bar(data["share"]),
         "donut_svg": charts.donut(data["share"], "gesamt"),
         "kpi_waves": _kpi_waves(data),
@@ -1514,7 +1516,7 @@ async def api_widget(request: Request):
     return JSONResponse({
         "currency": code,
         "today": round(t["today"] * rate, 5),
-        # Tageseinnahmen der letzten 30 Tage (ältester zuerst, heute zuletzt) – wie die Säulen der Guthaben-Karte
+        # Tageseinnahmen der letzten 30 Tage (ältester zuerst, heute zuletzt)
         "days": [round(v * rate, 5) for v in d["hero_spark"]],
         "balance": round(t["balance"], 4), "balance_fmt": charts.money(t["balance"]),
         "today_fmt": charts.money(t["today"]), "week_fmt": charts.money(t["week"]),
