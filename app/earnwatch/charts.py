@@ -572,17 +572,19 @@ def _balance_tip(d: dt.date, balance: float, earned: float, paid: list[tuple[str
     return escape("\n".join(tip + [f"Ausgezahlt: {money(v)} ({name})" for name, v in paid]))
 
 
-def folio_area(history: list[tuple], earned: dict, paid: dict) -> Markup:
+def folio_area(history: list[tuple], n: int, earned: dict, paid: dict) -> Markup:
     """Großes, ruhiges Flächendiagramm wie bei Wealthfolio: Guthaben je Tag, Auszahlungen als Abfall mit Punkt.
 
+    Die Achse zeigt immer die ganzen n Tage – gibt es erst seit kurzem Daten, bleibt links Platz frei.
     Alles steht in Prozent statt in einer festen viewBox: So bleiben Punkte rund und Schrift lesbar, egal wie breit.
     """
+    history = history[-n - 1:]   # ein Tag mehr: mit diesem Stand beginnt der Zeitraum
     if len(history) < 2:
         return Markup('<p class="muted small">Noch zu wenig Tage für den Verlauf.</p>')
     days, values = zip(*history)
     ticks, dec = _money_scale(min(values), max(values))
-    n = len(days) - 1
-    pts = [(100 * i / n, 100 * (ticks[-1] - v) / (ticks[-1] - ticks[0])) for i, v in enumerate(values)]
+    start = days[-1] - dt.timedelta(days=n)
+    pts = [(100 * (d - start).days / n, 100 * (ticks[-1] - v) / (ticks[-1] - ticks[0])) for d, v in history]
     line = _monotone([(x * 10, y * 10) for x, y in pts])
     out = ['<svg class="folioarea" role="img" '
            f'aria-label="Guthaben vom {days[0]:%d.%m.%Y} bis {days[-1]:%d.%m.%Y}: von {money(values[0])} auf {money(values[-1])}">'
@@ -594,12 +596,12 @@ def folio_area(history: list[tuple], earned: dict, paid: dict) -> Markup:
                    f'<text class="flbl" x="-10" y="{y:.2f}%" dy=".35em" text-anchor="end">{money(v, dec)}</text>')
     parts = n if n <= 7 else 5   # Beschriftung unten: Wochentage, Tage oder Monate
     for i in sorted({round(n * k / parts) for k in range(parts + 1)}):
-        d = days[i]
+        d = start + dt.timedelta(days=i)
         txt = WEEKDAYS[d.weekday()] if n <= 7 else f"{d:%d.%m.}" if n <= 200 else MONTHS[d.month - 1]
-        out.append(f'<text class="flbl" x="{pts[i][0]:.2f}%" y="100%" dy="20" '
+        out.append(f'<text class="flbl" x="{100 * i / n:.2f}%" y="100%" dy="20" '
                    f'text-anchor="{"start" if i == 0 else "end" if i == n else "middle"}">{txt}</text>')
     out.append('<svg viewBox="0 0 1000 1000" preserveAspectRatio="none" width="100%" height="100%">'
-               f'<path class="farea" d="{line} L1000,1000 L0,1000 Z"/><path class="fline" d="{line}"/></svg>'
+               f'<path class="farea" d="{line} L1000,1000 L{pts[0][0] * 10:.1f},1000 Z"/><path class="fline" d="{line}"/></svg>'
                f'<circle class="fend" cx="100%" cy="{pts[-1][1]:.2f}%" r="5"/>')
     # Punkt an jedem Auszahlungstag; der erste Tag ist nur der Ausgangsstand
     out += [f'<circle class="fpay" cx="{x:.2f}%" cy="{y:.2f}%" r="4.5"/>' for d, (x, y) in list(zip(days, pts))[1:] if paid.get(d)]

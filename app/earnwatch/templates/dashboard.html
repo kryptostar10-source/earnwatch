@@ -8,7 +8,7 @@
 {% set plabels = {'today':'Heute','week':'Woche','month':'Monat','year':'Jahr'} %}
 {% set plong = {'today':'heute','week':'diese Woche','month':'diesen Monat','year':'dieses Jahr'} %}
 {% set pprev = {'today':'gestern','week':'Vorwoche','month':'Vormonat','year':'Vorjahr'} %}
-{% macro q(p, v) %}?period={{ p }}&amp;view={{ v }}{% endmacro %}
+{% macro q(p, v) %}?period={{ p }}&amp;view={{ v }}&amp;range={{ folio_range }}{% endmacro %}
 {% set active = d.platforms|selectattr('configured')|list %}
 
 <header class="pagehead">
@@ -39,7 +39,7 @@
     <div>
       <div class="folio-lbl">Guthaben gesamt</div>
       <div class="folio-big">{{ money(d.totals.balance) }}</div>
-      <div class="folio-chg"><span class="fup">▲ {{ money(folio_gain) }}</span> verdient{% if folio_paid %} <span class="fpaid">▼ {{ money(folio_paid) }}</span> ausgezahlt{% endif %} in {{ rlong[folio_range] }}<span class="folio-sep">·</span>{{ active|length }} Plattform{{ '' if active|length == 1 else 'en' }}{% if d.devices.known %}<span class="folio-sep">·</span>{{ d.devices.online }} / {{ d.devices.total }} Geräte online{% endif %}</div>
+      <div class="folio-chg"><span class="fup">▲ {{ money(folio_gain) }}</span> verdient{% if folio_paid %} <span class="fpaid">▼ {{ money(folio_paid) }}</span> ausgezahlt{% endif %} in {{ rlong[folio_range] }}<span class="folio-sep">·</span>{{ active|length }} Plattform{{ '' if active|length == 1 else 'en' }}{% if folio_since %}<span class="folio-sep">·</span>gemessen seit {{ folio_since }}{% endif %}{% if d.devices.known %}<span class="folio-sep">·</span>{{ d.devices.online }} / {{ d.devices.total }} Geräte online{% endif %}</div>
     </div>
     <nav class="seg folio-seg" aria-label="Zeitraum des Verlaufs">
       {% for r in ['1w','1m','3m','1y'] %}<a href="?period={{ period }}&amp;view={{ view }}&amp;range={{ r }}" {% if folio_range == r %}aria-current="page"{% endif %}>{{ rlabels[r] }}</a>{% endfor %}

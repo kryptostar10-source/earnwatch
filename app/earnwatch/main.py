@@ -821,13 +821,14 @@ async def dashboard(request: Request):
     dgb = next((p for p in data["platforms"] if p["id"] == "digibyte" and p["configured"]), None)
     unm = next((p for p in data["platforms"] if p["id"] == "unmineable" and p["configured"]), None)
     # Guthaben-Verlauf: groß über wählbaren Zeitraum (Folio, Desktop), klein über 30 Tage in der Guthaben-Karte.
-    # Jeweils ein Tag mehr – mit diesem Stand beginnt der Zeitraum.
-    frange = request.query_params.get("range", "3m")
-    fdays_n = {"1w": 7, "1m": 30, "3m": 90, "1y": 365}.get(frange)
-    if not fdays_n:
-        frange, fdays_n = "3m", 90
-    fstart = sorted(data["heat"])[-fdays_n]
-    heat, paid = data["heat"], data["history_paid"]
+    # Ohne Auswahl 3 Monate – solange es noch wenig Daten gibt kürzer, damit das Diagramm nicht fast leer ist.
+    history, heat, paid = data["history"], data["heat"], data["history_paid"]
+    franges = {"1w": 7, "1m": 30, "3m": 90, "1y": 365}
+    frange = request.query_params.get("range")
+    if frange not in franges:
+        frange = "3m" if len(history) > 45 else "1m" if len(history) > 15 else "1w"
+    fdays_n = franges[frange]
+    fstart = sorted(heat)[-fdays_n]
     # Begrüßung: nur beim „Öffnen“ der App (erster Aufruf oder > 30 Min. nicht da gewesen)
     seen = request.session.get("seen", 0)
     intro = not isinstance(seen, (int, float)) or time.time() - seen > 1800
@@ -845,15 +846,16 @@ async def dashboard(request: Request):
         "greeting": greeting,
         "today_str": f"{weekdays[now.weekday()]}, {now.day}. {months[now.month - 1]}",
         "bar_svg": charts.bar_chart(data["chart"]),
-        "folio_svg": charts.folio_area(data["history"][-fdays_n - 1:], heat, paid),
+        "folio_svg": charts.folio_area(history, fdays_n, heat, paid),
         "pcs": agents.overview(),
         "folio_range": frange,
         "folio_gain": sum(v for d, v in heat.items() if d >= fstart),
         "folio_paid": sum(v for d, items in paid.items() if d >= fstart for _, v in items),
+        "folio_since": history[0][0].strftime("%d.%m.%Y") if history and history[0][0] >= fstart else None,
         "intro": intro,
         "line_svg": charts.line_compare(data["chart"]),
         "heat_svg": charts.heatmap(data["heat"]),
-        "hero_svg": charts.hero_spark(data["history"][-31:], heat, paid),
+        "hero_svg": charts.hero_spark(history[-31:], heat, paid),
         "share_svg": charts.share_bar(data["share"]),
         "donut_svg": charts.donut(data["share"], "gesamt"),
         "kpi_waves": _kpi_waves(data),
