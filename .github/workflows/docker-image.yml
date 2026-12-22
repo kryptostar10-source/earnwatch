@@ -28,6 +28,9 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           provenance: false
+          # Unveränderte Schichten (Bilder, Python-Pakete) aus dem letzten Image übernehmen – Updates laden dann nur das Neue
+          cache-from: type=registry,ref=ghcr.io/kryptostar10-source/earnwatch:latest
+          cache-to: type=inline
           tags: |
             ghcr.io/kryptostar10-source/earnwatch:latest
             ghcr.io/kryptostar10-source/earnwatch:${{ github.sha }}

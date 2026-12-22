@@ -117,15 +117,6 @@
         <option value="folio" {% if ui_style == 'folio' %}selected{% endif %}>Folio (wie Wealthfolio, Apple-Glas, großer Verlauf – hell &amp; dunkel)</option>
         <option value="desktop" {% if ui_style == 'desktop' %}selected{% endif %}>Desktop (wie macOS: Menüleiste, Dock, Fenster)</option>
       </select></label>
-    <fieldset class="wallpick">
-      <legend>Hintergrund <span class="muted small">(für Folio und Desktop – Verläufe, 3D-Bilder und dein Foto)</span></legend>
-      <div class="walls">
-        {% for k, name in walls.items() %}
-        <label class="wall"><input type="radio" name="wall" value="{{ k }}" {% if wall == k %}checked{% endif %}>
-          <span class="wsw w-{{ k }}" aria-hidden="true"></span><span class="wname">{{ name }}</span></label>
-        {% endfor %}
-      </div>
-    </fieldset>
     <label>Design (hell/dunkel)
       <select name="theme" class="block">
         <option value="auto" {% if theme == 'auto' %}selected{% endif %}>Automatisch (wie iPhone/PC)</option>
@@ -250,10 +241,20 @@
   </form>
 </section>
 
+<section class="card setcard" id="hintergrund">
+  <header><h2>Hintergrund</h2>{% if ui_style in ('folio', 'desktop') %}<span class="pill">{{ wallinfo.name }}</span>{% endif %}</header>
+  {% if ui_style in ('folio', 'desktop') %}
+  <a class="wallcard" href="/hintergrund">
+    <span class="wallpre">{% if wallinfo.kind == 'eigen' %}<img src="/wallpaper?v={{ photo[1] }}" alt="">{% elif wallinfo.kind in ('css', 'std') %}<span class="w-{{ wall }}"></span>{% else %}<img src="/static/walls/{{ wall }}-t.webp?v=2" alt="">{% endif %}</span>
+    <span class="wallgo"><b>Hintergrund aussuchen</b><small>Fotos, Animationen, 3D-Bilder und Farben in voller Größe ansehen</small></span>
+  </a>
+  {% else %}<p class="hint">Hintergrundbilder gibt es in den Stilen <b>Folio</b> und <b>Desktop</b>. Den Stil stellst du unter „Allgemein“ um.</p>{% endif %}
+</section>
+
 <section class="card setcard" id="wallpaper">
-  <header><h2>Foto als Hintergrund</h2>{% if photo and wall == 'photo' %}<span class="pill ok">aktiv</span>{% endif %}</header>
+  <header><h2>Eigenes Bild als Hintergrund</h2>{% if photo and wall == 'photo' %}<span class="pill ok">aktiv</span>{% endif %}</header>
   <p class="muted small">Für die Stile Folio und Desktop. Dein Server lädt das Bild einmal herunter und speichert es bei dir.</p>
-  {% if photo %}<div class="wallnow"><img src="/wallpaper?v={{ photo[1] }}" alt="Aktuelles Hintergrundfoto" width="160" height="100"><span class="small">Aktuell: <b>{{ photo[2] }}</b><br><span class="muted">{% if wall == 'photo' %}Wird gerade als Hintergrund benutzt.{% else %}Unter „Hintergrund“ → „Foto“ wählen, um es wieder zu benutzen.{% endif %}</span></span></div>{% endif %}
+  {% if photo %}<div class="wallnow"><img src="/wallpaper?v={{ photo[1] }}" alt="Aktuelles Hintergrundfoto" width="160" height="100"><span class="small">Aktuell: <b>{{ photo[2] }}</b><br><span class="muted">{% if wall == 'photo' %}Wird gerade als Hintergrund benutzt.{% else %}Unter „Hintergrund aussuchen“ → „Eigenes“ kannst du es wieder einschalten.{% endif %}</span></span></div>{% endif %}
   <form method="post" action="/settings/wallpaper" enctype="multipart/form-data" class="wallform">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="acctabs">

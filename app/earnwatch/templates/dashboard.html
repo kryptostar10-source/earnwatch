@@ -211,7 +211,7 @@
 {% if duino and duino.configured %}{% set _ = mines.append({'id': 'duinocoin', 'name': 'Duino-Coin', 'p': duino, 'on': duino.info.miner|default(0), 'all': duino.info.miner|default(0), 'hr': duino.info.hashrate|default(0), 'unit': 'DUCO', 'shares': (duino.info.shares|default({})).today, 'stotal': (duino.info.shares|default({})).total}) %}{% endif %}
 {% if dgb %}{% set _ = mines.append({'id': 'digibyte', 'name': 'DigiByte', 'p': dgb, 'on': dgb.info.online|default(0), 'all': dgb.info.geraete|default(0), 'hr': dgb.info.hashrate|default(0), 'unit': 'DGB'}) %}{% endif %}
 {% if unm %}{% set _ = mines.append({'id': 'unmineable', 'name': 'unMineable', 'p': unm, 'on': unm.info.online|default(0), 'all': unm.info.geraete|default(0), 'hr': unm.info.hashrate|default(0), 'unit': unm.unit}) %}{% endif %}
-{% if mines %}
+{% if mines or strom %}
 <section class="devrow">
   {% if mines %}
   <section class="card sm minecard">
@@ -224,6 +224,34 @@
       <span class="mbal"><b>{{ amount(m.p.balance, m.unit) }}</b><span class="muted small">{% if m.p.fac %}≈ {{ money((m.p.balance or 0) * m.p.fac) }}{% else %}Guthaben{% endif %}</span></span>
     </a>
     {% endfor %}
+  </section>
+  {% endif %}
+  {% if strom %}
+  {% macro kwh(v) %}{{ ('%.2f' if v < 10 else '%.1f')|format(v)|replace('.', ',') }} kWh{% endmacro %}
+  <section class="card sm powercard" aria-labelledby="strom-h">
+    <div class="cardhead"><h2 id="strom-h">Strom</h2><span class="muted small">{% if strom.pcs %}<span data-won>{{ strom.online }}</span> von {{ strom.pcs|length }} Rechner{{ '' if strom.pcs|length == 1 else 'n' }} an{% else %}alle Rechner{% endif %}</span></div>
+    <div class="pwbody">
+      {% if strom.pcs %}
+      <div class="pwnow">
+        <b class="pwsum" data-wsum>{{ fmt_watt(strom.watt) }}</b><span class="muted small">jetzt, alle zusammen</span>
+        <ul class="pwpcs">{% for pc in strom.pcs|sort(attribute='name') %}<li data-pc="{{ pc.id }}"{% if not pc.online %} class="off"{% endif %}><a href="/pc/{{ pc.id }}#strom"><span class="pcdot" aria-hidden="true"></span><span class="pwname">{{ pc.name }}</span><b data-k="watt">{{ fmt_watt(pc.watt) }}</b></a></li>{% endfor %}</ul>
+      </div>
+      {% endif %}
+      <div class="pwright">
+      <table class="pwtab">
+        <thead><tr><td></td><th scope="col">Verbrauch</th><th scope="col">Kosten</th><th scope="col">Übrig</th></tr></thead>
+        <tbody>{% for r in strom.rows %}
+          <tr><th scope="row">{{ r.name }}{% if r.note %}<small>{{ r.note }}</small>{% endif %}</th><td>{{ kwh(r.kwh) }}</td><td>{{ money(r.cost) }}</td><td class="{{ 'good' if r.net >= 0 else 'bad' }}">{{ '+' if r.net >= 0 else '−' }}{{ money(r.net|abs) }}</td></tr>{% endfor %}
+        </tbody>
+      </table>
+      <div class="pwhist">{{ strom.bars }}<span class="muted small">kWh pro Tag, letzte 14 Tage</span></div>
+      </div>
+    </div>
+    <div class="pwshare{% if strom.share is not none and strom.share >= 100 %} over{% elif strom.share is not none and strom.share >= 60 %} high{% endif %}">
+      <span class="pcbar" aria-hidden="true"><i class="w{{ ([100, [5, (strom.share / 5)|round|int * 5]|max]|min) if strom.share else 0 }}"></i></span>
+      <span class="small">{% if strom.share is none %}Diesen Monat gibt es noch keine Einnahmen.{% elif strom.share >= 100 %}Der Strom kostet diesen Monat mehr, als du einnimmst.{% else %}<b>{{ '%.0f'|format(strom.share) }} %</b> der Einnahmen dieses Monats gehen für Strom drauf.{% endif %}</span>
+      {% if strom.pcs %}<a class="muted small" href="/pc/{{ (strom.pcs|sort(attribute='name')|first).id }}#strom" title="Strompreis ändern">{{ strom.price_txt }} € pro kWh</a>{% else %}<span class="muted small">{{ strom.price_txt }} € pro kWh</span>{% endif %}
+    </div>
   </section>
   {% endif %}
 </section>

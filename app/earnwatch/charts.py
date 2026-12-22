@@ -670,6 +670,19 @@ def kwh_bars(days: list, width=560, height=120) -> Markup:
     return Markup("".join(out))
 
 
+def power_bars(days: list, height=44) -> Markup:
+    """Kleine Säulen im Strom-Widget: kWh je Tag, heute hervorgehoben. days: [(Tag, kWh, Kosten als Text)]
+    Breite in Prozent – so füllen sie die Karte, ohne dass runde Ecken verzerrt werden."""
+    top, n = max([v for _, v, _ in days] + [0.05]), len(days)
+    step = 100 / n
+    out = [f'<svg class="pwbars" width="100%" height="{height}" role="img" aria-label="Stromverbrauch der letzten {n} Tage">']
+    for i, (d, v, cost) in enumerate(days):
+        h = max(2.0, v / top * height)
+        out.append(f'<rect class="{"today" if i == n - 1 else ""}" x="{i * step + .5:.2f}%" y="{height - h:.1f}" width="{step - 1:.2f}%" height="{h:.1f}" rx="3.5">'
+                   f'<title>{d:%d.%m.}: {f"{v:.2f}".replace(".", ",")} kWh, {escape(cost)}</title></rect>')
+    return Markup("".join(out) + "</svg>")
+
+
 def count_bars(days: list, color: str = "#f59e0b", width=560, height=110) -> Markup:
     """Kleine Säulen: Anzahl pro Tag (z. B. Shares), heute hervorgehoben, Zahl im Tooltip."""
     if not days:

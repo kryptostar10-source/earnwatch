@@ -10,6 +10,8 @@ RUN pip install --no-cache-dir -r requirements.txt \
  && useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin earnwatch \
  && mkdir -p /data && chown 10001:10001 /data && chmod 700 /data
 
+# Hintergrundbilder zuerst: Sie ändern sich selten und bleiben so bei Updates als Schicht erhalten
+COPY walls/ ./walls/
 COPY earnwatch/ ./earnwatch/
 
 USER 10001

@@ -1,20 +1,20 @@
-// EarnWatch: Seite erneuern, ohne dass der animierte Hintergrund neu anfängt.
-// Sonst lädt jeder Klick alles neu – auch das Hintergrund-Video, das dann wieder von vorne beginnt. Läuft so ein Video,
-// holt dieses Skript die neue Seite selbst und tauscht alles außer dem Video aus. Passt etwas nicht zusammen (anderes
-// Aussehen, neue Version, abgemeldet, Fehler), lädt der Browser die Seite ganz normal.
+// EarnWatch: Seite erneuern, ohne dass der Hintergrund neu anfängt.
+// Sonst lädt jeder Klick alles neu – auch das Hintergrundbild oder -Video, das dann wieder von vorne beginnt. Gibt es
+// so einen Hintergrund, holt dieses Skript die neue Seite selbst und tauscht alles andere aus. Passt etwas nicht
+// zusammen (anderes Aussehen, neue Version, abgemeldet, Fehler), lädt der Browser die Seite ganz normal.
 (function () {
   "use strict";
-  var video = document.querySelector("video.wallvid");
-  if (!video) return;
-  var PAGES = /^\/(p\/[\w-]+|pc\/[a-f0-9]+|settings|erfolge|ausgeblendet)?$/;
+  var PAGES = /^\/(p\/[\w-]+|pc\/[a-f0-9]+|settings|erfolge|ausgeblendet|hintergrund)?$/;
   var FORMS = /^\/(collect|duco\/reset|settings\/\w+)$/;
   // laden immer normal: neues Aussehen, Downloads, Passwort und Seiten mit einmalig gezeigtem Schlüssel
   var NORMAL = /^\/settings\/(general|wallpaper|backup|password|widget|agent_add|mirror_\w+)$/;
   var OWN_CSS = 'link[rel="stylesheet"]:not([href^="/static/"])';   // gehört nur zu einer Seite, siehe css()
+  var wide = window.matchMedia("(min-width:761px)");
   var shown = location.pathname + location.search, job = null, timer = 0, noting = 0, scripts = {};
   document.querySelectorAll("script[src]").forEach(function (s) { scripts[s.getAttribute("src")] = true; });
 
-  function playing() { return !!video.getAttribute("src"); }   // nur auf großen Bildschirmen, siehe mobile.js
+  // nur auf großen Bildschirmen und nur mit Hintergrundbild
+  function playing() { return wide.matches && !!document.querySelector("body > .wallbox"); }
   function wait(on) { document.documentElement.classList.toggle("ew-busy", on); }
   function note() { history.replaceState({ y: window.scrollY }, ""); }   // Stelle für „Zurück“ und „Vor“ merken
   function look(d) {   // Aussehen und Version
@@ -92,7 +92,7 @@
       })
       .then(function (html) {
         doc = new DOMParser().parseFromString(html, "text/html");
-        var second = doc.querySelector("video.wallvid");   // sonst behält Chrome jede geholte Seite im Speicher
+        var second = doc.querySelector(".wallbox");   // mit einem Video darin behält Chrome sonst jede geholte Seite im Speicher
         if (second) second.remove();
         if (look(doc) !== look(document)) throw "look";
         return css(doc);

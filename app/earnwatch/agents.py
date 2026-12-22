@@ -40,6 +40,8 @@ POWER_DEF = {"idle": 7.0, "max": 35.0, "extra": 4.0}
 PRICE_DEF = 0.35                   # Euro pro kWh
 _wh_pending: dict[str, float] = {} # Wh seit der letzten Speicherung (im Speicher)
 _pcfg: dict[str, tuple[float, dict]] = {}
+POWER_KEEP = 800                   # so viele Tage reicht das gemeinsame Strom-Tagebuch zurück
+_power_lock = threading.Lock()
 
 
 def power_cfg(aid: str) -> dict:
@@ -226,7 +228,9 @@ def record(aid: str, body: bytes) -> bool:
     if st.get("day") != day:
         st["day"], st["rx_day"], st["tx_day"] = day, 0, 0
     wh = st.get("wh") if isinstance(st.get("wh"), dict) else {}
-    wh[day] = round(wh.get(day, 0.0) + _wh_pending.pop(aid, 0.0), 3)
+    pend = _wh_pending.pop(aid, 0.0)
+    _book(day, pend)
+    wh[day] = round(wh.get(day, 0.0) + pend, 3)
     st["wh"] = {k: wh[k] for k in sorted(wh)[-35:]}   # Wh je Tag, 35 Tage
     st["wmode"] = cur["wmode"]
     if pts and now - pts[-1][0] < 900:
@@ -299,7 +303,7 @@ def overview() -> list[dict]:
 
 
 def fmt_watt(w) -> str:
-    return "–" if w is None else (f"{w:.1f} W" if w < 10 else f"{w:.0f} W")
+    return "–" if w is None else (f"{w:.1f} W" if w < 10 else f"{w:.0f} W").replace(".", ",")
 
 
 def eur_to_usd(eur: float) -> float:
@@ -337,6 +341,43 @@ def power(aid: str) -> dict:
             "usd_today": eur_to_usd(k_today * pr), "usd_30": eur_to_usd(k30 * pr),
             "usd_month": eur_to_usd(avg_day * 30 * pr) if avg_day is not None else None,
             "days": hist, "cfg": power_cfg(aid)}
+
+
+def power_days() -> dict[str, float]:
+    """Strom-Tagebuch: Wh je Tag, alle Rechner zusammen – auch die inzwischen gelöschten. Gibt es noch keins (Update
+    von einer älteren Fassung), entsteht es aus den Tageswerten der einzelnen Rechner."""
+    try:
+        d = json.loads(db.get_setting("power_days", "") or "null")
+        if isinstance(d, dict):
+            return {str(k): float(v) for k, v in d.items()}
+    except (ValueError, TypeError):
+        pass
+    days: dict[str, float] = {}
+    for a in _list():
+        for k, v in (state(a["id"]).get("wh") or {}).items():
+            days[k] = days.get(k, 0.0) + v
+    return days
+
+
+def _book(day: str, wh: float) -> None:
+    """Verbrauch ins Tagebuch eintragen. Vor dem Speichern des Rechners aufrufen – sonst zählt der allererste doppelt."""
+    with _power_lock:
+        days = power_days()
+        days[day] = round(days.get(day, 0.0) + wh, 3)
+        db.set_setting("power_days", json.dumps({k: days[k] for k in sorted(days)[-POWER_KEEP:]}, separators=(",", ":")))
+
+
+def power_all(pcs: list[dict]) -> dict | None:
+    """Strom aller Rechner zusammen (pcs = overview()). None, solange noch nichts gemessen wurde."""
+    days = power_days()
+    today = time.strftime("%Y-%m-%d")
+    days[today] = days.get(today, 0.0) + sum(_wh_pending.get(p["id"], 0.0) for p in pcs)   # noch nicht gespeichert
+    since = min((k for k, v in days.items() if v > 0), default=None)
+    if since is None:
+        return None
+    on = [p for p in pcs if p["online"]]
+    return {"since": since, "days": {k: v / 1000 for k, v in days.items()}, "price": price(),
+            "pcs": pcs, "online": len(on), "watt": sum(p["watt"] or 0 for p in on) if on else None}
 
 
 def fmt_bits(bps) -> str:
@@ -450,7 +491,8 @@ def live() -> list[dict]:
                      "cpu": None if o["cpu"] is None else round(o["cpu"], 1),
                      "mem": None if o["mem_pct"] is None else round(o["mem_pct"], 1),
                      "mem_txt": f"{fmt_bytes(o['mem_used'])} / {fmt_bytes(o['mem_total'])}",
-                     "down": fmt_bits(o["down"]), "up": fmt_bits(o["up"]), "watt": fmt_watt(o["watt"])})
+                     "down": fmt_bits(o["down"]), "up": fmt_bits(o["up"]), "watt": fmt_watt(o["watt"]),
+                     "w": None if o["watt"] is None else round(o["watt"], 3)})
     return out
 
 

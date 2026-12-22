@@ -32,7 +32,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 from markupsafe import Markup
 
-from . import achievements, agents, auth, backup, icons, mirror, wallpaper, webauthn, charts, config, db, events, fx, notify, stats, totp
+from . import achievements, agents, auth, backup, icons, mirror, wallpaper, webauthn, charts, config, db, events, fx, notify, stats, totp, walls
 from .collectors import CATEGORIES, PLATFORMS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -40,6 +40,7 @@ log = logging.getLogger("earnwatch")
 
 mimetypes.add_type("application/manifest+json", ".webmanifest")
 mimetypes.add_type("font/woff", ".woff")
+mimetypes.add_type("image/webp", ".webp")
 
 BASE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE / "templates"))
@@ -193,16 +194,14 @@ def current_user(request: Request):
     return user
 
 
-# Hintergrundbilder (nur CSS-Verläufe) für die Stile Folio und Desktop
-WALLPAPERS = {"std": "Standard", "sonoma": "Sonoma", "sunset": "Abendrot", "ocean": "Ozean", "forest": "Wald",
-              "aurora": "Polarlicht", "lavender": "Lavendel", "graphite": "Graphit",
-              # 3D-Bilder (mitgeliefert, static/walls/ – selbst gerendert, tools/render3d.c)
-              "tropfen": "Tropfen", "ringe": "Ringe", "welle": "Welle", "kugeln": "Kugeln",
-              "band": "Band", "wuerfel": "Würfel", "neon": "Neon", "abendberge": "Abendberge",
-              # animiert (10-Sekunden-Schleife als Video, tools/make_anim.sh)
-              "tropfen-a": "Tropfen ▶", "ringe-a": "Ringe ▶", "welle-a": "Welle ▶", "neon-a": "Neon ▶",
-              "photo": "Foto"}
-ANIM_WALLS = {"tropfen-a", "ringe-a", "welle-a", "neon-a"}
+def current_wall(user: bool = True) -> tuple[str, dict | None]:
+    """Gewählter Hintergrund: (id, Angaben für _wall.html – None beim Standard, der ist reines CSS)."""
+    wid = db.get_setting("wallpaper", "std") if db.user_count() else "std"
+    w = walls.WALLS.get(wid)
+    own = wallpaper.current() if wid == "photo" and user else None   # eigenes Foto nie auf der Anmeldeseite
+    if not w or w.kind == "std" or (wid == "photo" and not own):
+        return "std", None
+    return wid, {"id": wid, "kind": w.kind, "dark": w.dark, "tall": w.tall, "photo_v": own[1] if own else 0}
 
 
 def render(request: Request, name: str, ctx: dict | None = None, status: int = 200):
@@ -216,10 +215,8 @@ def render(request: Request, name: str, ctx: dict | None = None, status: int = 2
     theme = db.get_setting("theme", "auto") if db.user_count() else "auto"
     ui_style = db.get_setting("ui_style", "glass") if db.user_count() else "glass"
     ctx["theme"] = theme if theme in ("auto", "dark", "light") else "auto"
-    wall = db.get_setting("wallpaper", "std") if db.user_count() else "std"
-    ctx["wall"] = wall if wall in WALLPAPERS else "std"
-    ctx["wall_anim"] = ctx["wall"] in ANIM_WALLS
     ctx["ui_style"] = ui_style if ui_style in ("glass", "nothing", "frost", "peach", "folio", "desktop") else "glass"
+    ctx["wall"], ctx["wb"] = current_wall(bool(ctx["user"])) if ctx["ui_style"] in walls.STYLES else ("std", None)
     if ctx["user"] and name in ("dashboard.html", "platform.html"):
         running = _collect_lock.locked() or any(not t.done() for t in _bg_tasks)
         waiting = request.session.get("await_collect")
@@ -853,7 +850,7 @@ async def dashboard(request: Request):
         "today_str": f"{weekdays[now.weekday()]}, {now.day}. {months[now.month - 1]}",
         "bar_svg": charts.bar_chart(data["chart"]),
         "folio_svg": charts.folio_area(history, fdays_n, heat, paid),
-        "pcs": agents.overview(),
+        "strom": _power_card(agents.overview(), data, now.date()),
         "folio_range": frange,
         "folio_gain": sum(v for d, v in heat.items() if d >= fstart),
         "folio_paid": sum(v for d, items in paid.items() if d >= fstart for _, v in items),
@@ -912,6 +909,33 @@ async def platform_page(request: Request):
 
 
 _bg_tasks: set = set()
+
+
+def _power_card(pcs: list[dict], data: dict, today: dt.date) -> dict | None:
+    """Strom-Widget: Verbrauch und Kosten aller Rechner je Zeitraum und was von den Einnahmen übrig bleibt."""
+    p = agents.power_all(pcs)
+    if not p:
+        return None
+    t, heat = data["totals"], data["heat"]
+    month, since = today.replace(day=1), max(dt.date.fromisoformat(p["since"]), min(heat))
+    spans = [("Heute", "", today, t["today"]), ("Woche", "", today - dt.timedelta(days=today.weekday()), t["week"]),
+             ("Monat", "", month, t["month"])]
+    if since < month:   # im ersten Monat wäre „Gesamt“ dasselbe wie „Monat“
+        spans.append(("Gesamt", f"seit {since:%d.%m.%Y}", since, sum(v for d, v in heat.items() if d >= since)))
+    rows = []
+    for name, note, start, earned in spans:
+        if start < since:   # im ersten Monat: Die Einnahmen zählen ab dem Ersten, der Strom erst ab der ersten Messung
+            note = f"Strom ab {since:%d.%m.}"
+        kwh = sum(v for d, v in p["days"].items() if d >= start.isoformat())
+        cost = agents.eur_to_usd(kwh * p["price"])
+        rows.append({"name": name, "note": note, "kwh": kwh, "cost": cost, "earned": earned, "net": earned - cost})
+    bars = []
+    for i in range(13, -1, -1):
+        d = today - dt.timedelta(days=i)
+        kwh = p["days"].get(d.isoformat(), 0.0)
+        bars.append((d, kwh, charts.money(agents.eur_to_usd(kwh * p["price"]))))
+    m, (whole, cent) = rows[2], f"{p['price']:.4f}".split(".")
+    return {**p, "rows": rows, "price_txt": f"{whole},{cent.rstrip('0'):0<2}", "bars": charts.power_bars(bars), "share": m["cost"] / m["earned"] * 100 if m["earned"] > 0 else None}
 
 
 async def _manual_collect():
@@ -1198,7 +1222,7 @@ async def settings_page(request: Request):
         "hidden": db.hidden_platforms(),
         "pcs": agents.all_agents(),
         "win_update": agents.windows_update() if any(a.get("os", "windows") == "windows" for a in agents.all_agents()) else "",
-        "walls": {k: v for k, v in WALLPAPERS.items() if k != "photo" or wallpaper.current()},
+        "wallinfo": walls.WALLS[current_wall()[0]],
         "photo": wallpaper.current(),
         "presets": wallpaper.PRESETS,
         "mirror": mirror.mirror_config(),
@@ -1373,6 +1397,14 @@ async def settings_save(request: Request):
             return render(request, "widget.html", {"user": user, "token": token,
                                                     "api_url": f"https://{host}/api/widget"})
         return redirect("/settings#widget")
+    elif what == "wall":   # Auswahl auf der Seite „Hintergrund“ (galerie.js blendet um und will dafür nur das neue Bild)
+        wid = form.get("wall", "")
+        if wid not in walls.WALLS or (wid == "photo" and not wallpaper.current()):
+            return forbidden()
+        db.set_setting("wallpaper", wid)
+        if request.headers.get("x-ew-wall"):
+            return templates.TemplateResponse(request, "_wall.html", {"wb": current_wall()[1]})
+        return redirect("/hintergrund")
     elif what == "general":
         try:
             interval = int(form.get("interval", "60"))
@@ -1388,12 +1420,8 @@ async def settings_save(request: Request):
             style = form.get("style", "glass")
             if style not in ("glass", "nothing", "frost", "peach", "folio", "desktop"):
                 raise ValueError
-            wall = form.get("wall", "std")
-            if wall not in WALLPAPERS:
-                raise ValueError
             db.set_setting("theme", theme)
             db.set_setting("ui_style", style)
-            db.set_setting("wallpaper", wall)
             db.set_setting("currency", cur)
             msg = "Einstellungen gespeichert."
             if cur == "EUR":
@@ -1548,6 +1576,21 @@ async def api_mirror(request: Request):
         return JSONResponse({"error": "abgelehnt"}, status_code=401)
     body = await run_in_threadpool(mirror.build_response, *chk)
     return Response(body, media_type="application/octet-stream", headers={"cache-control": "no-store"})
+
+
+async def gallery_page(request: Request):
+    """Hintergrund aussuchen: das Bild in voller Größe, darunter alle zur Auswahl."""
+    user = current_user(request)
+    if not user:
+        return redirect("/login" if db.user_count() else "/setup")
+    wid, own = current_wall()[0], wallpaper.current()
+    groups = []
+    for gid, gname in walls.GROUPS.items():
+        items = [{"id": k, "w": w, "credit": walls.credit(w) if k != "photo" else own[2] if own else ""}
+                 for k, w in walls.WALLS.items() if w.group == gid and (k != "photo" or own)]
+        groups.append({"id": gid, "name": gname, "items": items})
+    return render(request, "gallery.html", {"user": user, "groups": groups, "cur": wid, "photo": own,
+                                            "curwall": next(i for g in groups for i in g["items"] if i["id"] == wid)})
 
 
 async def wallpaper_save(request: Request):
@@ -1801,6 +1844,7 @@ routes = [
     Route("/collect", collect_now, methods=["POST"]),
     Route("/duco/reset", duco_reset, methods=["POST"]),
     Route("/settings", settings_page),
+    Route("/hintergrund", gallery_page),
     Route("/settings/wallpaper", wallpaper_save, methods=["POST"]),
     Route("/settings/{what:str}", settings_save, methods=["POST"]),
     Route("/export.csv", export_csv),
@@ -1817,7 +1861,7 @@ routes = [
     Route("/api/pcs/{aid:str}", api_pc),
     Route("/pc/{aid:str}", pc_page),
     # Hintergrund-Videos/-Bilder ohne GZip (sonst klappen Teil-Anfragen für Videos nicht, v. a. in Safari)
-    Mount("/static/walls", StaticFiles(directory=str(BASE / "static" / "walls")), name="walls"),
+    Mount("/static/walls", StaticFiles(directory=str(BASE.parent / "walls")), name="walls"),
     Mount("/static", GZipMiddleware(StaticFiles(directory=str(BASE / "static")), minimum_size=800), name="static"),
 ]
 

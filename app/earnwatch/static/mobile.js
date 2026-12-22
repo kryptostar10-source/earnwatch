@@ -94,19 +94,38 @@ function ewThumbs() {
 // „ew:page“ meldet nav.js, wenn es eine neue Seite eingesetzt hat
 [ewFold, ewThumbs].forEach(function (f) { f(); document.addEventListener("ew:page", f); });
 
-// Animierter Hintergrund: nur auf großen Bildschirmen und ohne „Bewegung reduzieren“; pausiert im Hintergrund-Tab
+// Animierter Hintergrund: nur auf großen Bildschirmen und ohne „Bewegung reduzieren“; pausiert im Hintergrund-Tab.
+// „ew:wall“ meldet galerie.js, wenn ein anderer Hintergrund gewählt wurde.
 (function () {
   "use strict";
-  var v = document.querySelector("video.wallvid");
-  if (!v) return;
   var still = window.matchMedia("(max-width:760px), (prefers-reduced-motion:reduce)");
   function apply() {
-    if (still.matches) { v.pause(); v.removeAttribute("src"); v.load(); return; }
-    if (!v.getAttribute("src")) { v.setAttribute("src", v.dataset.src); }
-    if (document.hidden) v.pause();
-    else { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+    document.querySelectorAll("video.wallvid").forEach(function (v) {
+      if (still.matches) { if (v.getAttribute("src")) { v.pause(); v.removeAttribute("src"); v.load(); } return; }
+      if (!v.getAttribute("src")) { v.setAttribute("src", v.dataset.src); }
+      if (document.hidden) v.pause();
+      else { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+    });
+  }
+  // Eigenes Foto: aus dem Bild ablesen, ob Text darauf hell sein muss (bei den mitgelieferten steht das fest)
+  function tone() {
+    var img = document.querySelector('.wallbox[data-kind="eigen"] img');
+    if (!img || !img.naturalWidth) return;
+    var c = document.createElement("canvas"), x = c.getContext("2d", { willReadFrequently: true }), sum = 0;
+    c.width = 32; c.height = 20;
+    x.drawImage(img, 0, 0, 32, 20);
+    var d = x.getImageData(0, 0, 32, 6).data;   // oberer Bereich, dort stehen die Überschriften
+    for (var i = 0; i < d.length; i += 4) sum += d[i] * .2126 + d[i + 1] * .7152 + d[i + 2] * .0722;
+    if (sum / (d.length / 4) < 150) document.documentElement.dataset.tone = "dark";
+    else delete document.documentElement.dataset.tone;
+  }
+  function start() {
+    apply();
+    var img = document.querySelector('.wallbox[data-kind="eigen"] img');
+    if (img) { if (img.complete) tone(); else img.addEventListener("load", tone); }
   }
   document.addEventListener("visibilitychange", apply);
+  document.addEventListener("ew:wall", start);
   if (still.addEventListener) still.addEventListener("change", apply);
-  apply();
+  start();
 })();

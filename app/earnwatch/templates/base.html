@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de" data-theme="{{ theme|default('auto') }}" data-style="{{ 'folio' if ui_style == 'desktop' else ui_style|default('glass') }}"{% if ui_style == 'desktop' %} data-desktop="1"{% endif %}{% if wall and wall != 'std' and ui_style in ('folio', 'desktop') and (user or wall != 'photo') %} data-wall="{{ wall }}"{% endif %}>
+<html lang="de" data-theme="{{ theme|default('auto') }}" data-style="{{ 'folio' if ui_style == 'desktop' else ui_style|default('glass') }}"{% if ui_style == 'desktop' %} data-desktop="1"{% endif %}{% if wb %} data-wall="{{ wall }}"{% if wb.dark %} data-tone="dark"{% endif %}{% endif %}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -18,13 +18,12 @@
 <meta name="theme-color" content="#07090c" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#eef2f8" media="(prefers-color-scheme: light)">
 <meta name="format-detection" content="telephone=no">
-{% set anim = wall_anim and ui_style in ('folio', 'desktop') %}
-{# Läuft ein Abruf, lädt sich die Seite alle 4 s neu – bei animiertem Hintergrund übernimmt das nav.js, ohne ihn neu zu starten #}
-{% if collecting %}{% if anim %}<noscript><meta http-equiv="refresh" content="4"></noscript>{% else %}<meta http-equiv="refresh" content="4">{% endif %}{% endif %}
+{# Läuft ein Abruf, lädt sich die Seite alle 4 s neu – mit Hintergrundbild übernimmt das nav.js, ohne das Bild neu zu laden #}
+{% if collecting %}{% if wb %}<noscript><meta http-equiv="refresh" content="4"></noscript>{% else %}<meta http-equiv="refresh" content="4">{% endif %}{% endif %}
 {% block head %}{% endblock %}
 </head>
 <body{% if intro %} class="has-intro"{% endif %}>
-{% if anim %}<video class="wallvid" data-src="/static/walls/{{ wall }}.mp4?v=1" preload="none" poster="/static/walls/{{ wall }}.jpg?v=1" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>{% endif %}
+{% include "_wall.html" %}
 {% if intro and user %}
 <div class="intro" aria-hidden="true">
   <div class="intro-inner">
@@ -55,6 +54,7 @@
   <span class="dk-sep" aria-hidden="true"></span>
   <a class="dk" href="/#auszahlungen"><span class="dk-tile t-pay"><svg class="dk-ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h20v12H2zM2 11h20M6 15h4"/></svg></span><span class="dk-tip">Auszahlungen</span></a>
   <a class="dk {% if path == '/erfolge' %}on{% endif %}" href="/erfolge"><span class="dk-tile t-star"><svg class="dk-ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg></span><span class="dk-tip">Erfolge</span></a>
+  <a class="dk {% if path == '/hintergrund' %}on{% endif %}" href="/hintergrund"><span class="dk-tile t-wall"><svg class="dk-ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M3.5 17.5l5-4.5 3.5 3 4-4.5 4.5 4.5"/></svg></span><span class="dk-tip">Hintergrund</span></a>
   <a class="dk {% if path == '/settings' %}on{% endif %}" href="/settings"><span class="dk-tile t-gear"><svg class="dk-ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span><span class="dk-tip">Einstellungen</span></a>
   <form method="post" action="/collect" class="dk"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/">
     <button><span class="dk-tile t-sync"><svg class="dk-ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></span><span class="dk-tip">{{ 'Aktualisieren' if status.mirror else 'Jetzt abrufen' }}</span></button></form>
@@ -114,7 +114,7 @@
     <script src="/static/live-duco.js?v={{ asset_v }}" defer></script>
     <script src="/static/chart-tip.js?v={{ asset_v }}" defer></script>
     <script src="/static/mobile.js?v={{ asset_v }}" defer></script>
-    {% if anim %}<script src="/static/nav.js?v={{ asset_v }}" defer></script>{% endif %}
+    {% if wb %}<script src="/static/nav.js?v={{ asset_v }}" defer></script>{% endif %}
     <div class="topbar" aria-hidden="true">
       <span class="tb-user"><span class="tb-av">{{ (user.username or '?')[:1]|upper }}</span>Willkommen, {{ user.username }}</span>
       <span class="tb-mid"><span class="livedot"></span>{% if status.next_in is none %}Erster Abruf läuft gleich{% elif status.next_in < 1 %}Nächster Abruf gleich{% else %}Nächster Abruf in {{ status.next_in }} Min{% endif %}{% if status.containers %} · Container {{ status.containers.up }}/{{ status.containers.total }}{% endif %}</span>

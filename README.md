@@ -44,10 +44,12 @@ apps are running – every second, signed, also from other networks via Tailscal
 <td width="50%" valign="top">
 
 **⚡ Electricity vs. earnings**<br>
-Watts live, kWh per day, costs at your electricity price – and whether a device actually pays off.
+Watts live, kWh per day, costs at your electricity price – for each computer and for all of them together, including
+what is left of your earnings.
 
 **🎨 Six styles**<br>
-Liquid Glass, Dot, Frost, Peach, Folio and a macOS-like Desktop with dock and wallpapers. Light and dark.
+Liquid Glass, Dot, Frost, Peach, Folio and a macOS-like Desktop with dock. Plus a gallery with photos, animated
+wallpapers and your own picture. Light and dark.
 
 **🔒 Secure by default**<br>
 2FA or Face ID / passkey, encrypted credentials, strict security headers, signed agents,
@@ -307,18 +309,32 @@ server and enter the server's Tailscale address (e.g. `http://100.x.y.z:8080`) i
 **Power use** is measured where Windows or the CPU provides it, otherwise estimated from CPU load. For accurate numbers,
 read the idle and full-load watts once from a plug-in power meter and enter them on the computer's page.
 
+**All together:** the "Strom" (power) card on the dashboard shows how many watts all computers use right now, plus usage
+and cost for today, this week and this month (from the second month on also in total) and what is left of your earnings.
+Change the electricity price on the page of any computer. If you delete a computer, its usage stays in the total.
+
+<img src="docs/screenshots/earnwatch-strom.jpg" alt="Power card: watts of all computers, usage, cost and what is left" width="520">
+
 ---
 
 ## Choosing a style
 
 **Einstellungen → Allgemein** (Settings → General)
 
-- **Stil** (style): Liquid Glass, Dot, Frost, Peach, Folio or Desktop (macOS-like, with dock and wallpapers)
+- **Stil** (style): Liquid Glass, Dot, Frost, Peach, Folio or Desktop (macOS-like, with dock)
 - **Design (hell/dunkel)** (light/dark): automatic like your iPhone/PC, always light or always dark
   (Frost and Peach are always light)
 - **Währung** (currency): US dollar or euro (the rate comes automatically every day from the European Central Bank)
 
 Press **Speichern** (Save) – the page switches right away.
+
+**Picking a wallpaper (Folio and Desktop):** tap **Hintergrund** (wallpaper) in the dock or open *Einstellungen →
+Hintergrund*. One tap is enough: the picture appears in full size and is saved. Use the arrow keys to browse. There are
+photos, animated wallpapers, 3D renders, colour gradients and your own picture. On phones and with "reduce motion" the
+animated ones stand still to save battery. Credits are shown below the picture and in
+[app/walls/QUELLEN.md](app/walls/QUELLEN.md).
+
+<img src="docs/screenshots/earnwatch-hintergrund.jpg" alt="Picking a wallpaper: northern lights in full size, all pictures below" width="100%">
 
 **Large monitor (e.g. 32 inch):** from a window width of 1800 pixels the dashboard automatically uses the full width.
 Balance, earnings and today/week/month/year sit side by side at the top, the chart and recent activity below, then

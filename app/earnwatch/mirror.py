@@ -35,7 +35,7 @@ MAX_PLAIN = 300 * 1024 * 1024
 SNAP_BATCH = 100_000
 SKEW = 300
 # Anzeige-Einstellungen, die vom Original übernommen werden (keine Geheimnisse)
-SETTING_RE = re.compile(r"^(eur_rate|eur_rate_ts|containers|last_collect_ts|achievements|duino_rigs|interval_min"
+SETTING_RE = re.compile(r"^(eur_rate|eur_rate_ts|containers|last_collect_ts|achievements|duino_rigs|interval_min|power_days|power_price"
                         r"|price_[a-z0-9]{1,32}|info_[a-z0-9]{1,32}|cred_exp_[a-z0-9]{1,32})$")
 PF_RE = re.compile(r"^[a-z0-9]{1,32}$")
 

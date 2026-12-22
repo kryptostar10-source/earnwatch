@@ -45,10 +45,12 @@ Verdienst-Apps laufen – jede Sekunde, unterschrieben, auch aus anderen Netzen 
 <td width="50%" valign="top">
 
 **⚡ Strom gegen Einnahmen**<br>
-Watt live, kWh pro Tag, Kosten zu deinem Strompreis – und ob sich ein Gerät wirklich lohnt.
+Watt live, kWh pro Tag, Kosten zu deinem Strompreis – für jeden Rechner und für alle zusammen, mit dem, was nach
+Abzug vom Verdienst übrig bleibt.
 
 **🎨 Sechs Stile**<br>
-Liquid Glass, Dot, Frost, Peach, Folio und ein Desktop wie macOS mit Dock und Hintergrundbildern. Hell und dunkel.
+Liquid Glass, Dot, Frost, Peach, Folio und ein Desktop wie macOS mit Dock. Dazu eine Auswahl mit Fotos,
+animierten Hintergründen und deinem eigenen Bild. Hell und dunkel.
 
 **🔒 Sicher von Anfang an**<br>
 2FA oder Face ID / Passkey, verschlüsselte Zugänge, strenge Sicherheits-Header, unterschriebene Agenten,
@@ -306,18 +308,33 @@ installieren und beim Hinzufügen im Feld „Adresse“ die Tailscale-Adresse de
 **Stromverbrauch** wird gemessen, wo Windows oder der Prozessor es hergibt, sonst aus der CPU-Last geschätzt. Für genaue
 Werte einmal Leerlauf- und Volllast-Watt mit einer Messsteckdose ablesen und auf der Seite des Rechners eintragen.
 
+**Alle zusammen:** Die Karte „Strom“ auf der Übersicht zeigt, wie viel Watt alle Rechner gerade brauchen, dazu Verbrauch
+und Kosten für Heute, Woche und Monat (ab dem zweiten Monat auch gesamt) und was davon nach Abzug vom Verdienst übrig
+bleibt. Den Strompreis änderst du auf der Seite eines Rechners. Wird ein Rechner gelöscht, bleibt sein Verbrauch in der
+Summe erhalten.
+
+<img src="docs/screenshots/earnwatch-strom.jpg" alt="Karte „Strom“: Watt aller Rechner, Verbrauch, Kosten und was übrig bleibt" width="520">
+
 ---
 
 ## Stil auswählen
 
 **Einstellungen → Allgemein**
 
-- **Stil:** Liquid Glass, Dot, Frost, Peach, Folio oder Desktop (wie macOS, mit Dock und Hintergrundbildern)
+- **Stil:** Liquid Glass, Dot, Frost, Peach, Folio oder Desktop (wie macOS, mit Dock)
 - **Design (hell/dunkel):** automatisch wie dein iPhone/PC, immer hell oder immer dunkel
   (Frost und Peach sind immer hell)
 - **Währung:** Dollar oder Euro (Kurs kommt täglich automatisch von der Europäischen Zentralbank)
 
 Auf **Speichern** drücken – die Seite stellt sofort um.
+
+**Hintergrund aussuchen (Folio und Desktop):** im Dock auf **Hintergrund** tippen oder unter *Einstellungen → Hintergrund*
+öffnen. Antippen reicht: Das Bild erscheint sofort in voller Größe und ist gespeichert. Mit den Pfeiltasten blätterst du
+weiter. Zur Auswahl stehen Fotos, animierte Bilder, 3D-Bilder, Farbverläufe und dein eigenes Bild. Auf dem Handy und bei
+„Bewegung reduzieren“ stehen die animierten Hintergründe still, das schont den Akku.
+Woher die Fotos kommen, steht unter dem Bild und in [app/walls/QUELLEN.md](app/walls/QUELLEN.md).
+
+<img src="docs/screenshots/earnwatch-hintergrund.jpg" alt="Hintergrund aussuchen: Polarlicht in voller Größe, darunter alle Bilder zur Auswahl" width="100%">
 
 **Großer Monitor (z. B. 32 Zoll):** Ab 1800 Pixel Fensterbreite nutzt die Übersicht automatisch die ganze Breite.
 Oben stehen Guthaben, Einnahmen und Heute/Woche/Monat/Jahr nebeneinander, darunter Diagramm und letzte Aktivität,

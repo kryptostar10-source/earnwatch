@@ -33,6 +33,14 @@
       }
     }
   }
+  function sum(list) {   // Strom-Widget: alle Rechner zusammen
+    var t = document.querySelectorAll("[data-wsum]"), w = 0, on = 0, i;
+    if (!t.length) return;
+    list.forEach(function (pc) { if (pc.online) { on++; w += pc.w || 0; } });
+    for (i = 0; i < t.length; i++) t[i].textContent = on ? (w < 10 ? w.toFixed(1).replace(".", ",") : Math.round(w)) + " W" : "–";
+    t = document.querySelectorAll("[data-won]");
+    for (i = 0; i < t.length; i++) t[i].textContent = on;
+  }
   function applyDetail(d) {
     apply([d]);
     var st = document.querySelector('[data-k="status"]');
@@ -55,7 +63,7 @@
     var url = detailId && /^[a-f0-9]{12}$/.test(detailId) ? "/api/pcs/" + detailId : "/api/pcs";
     fetch(url, { credentials: "same-origin", cache: "no-store" })
       .then(function (r) { if (!r.ok) throw r.status; return r.json(); })
-      .then(function (d) { fails = 0; if (Array.isArray(d)) apply(d); else applyDetail(d); })
+      .then(function (d) { fails = 0; if (Array.isArray(d)) { apply(d); sum(d); } else applyDetail(d); })
       .catch(function () { fails++; })
       .then(function () { busy = false; });
   }

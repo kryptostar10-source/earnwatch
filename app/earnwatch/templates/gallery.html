@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Hintergrund · EarnWatch{% endblock %}
+{% block cclass %} gal{% endblock %}
+{% block content %}
+<script src="/static/galerie.js?v={{ asset_v }}" defer></script>
+<header class="galtop">
+  <a class="galbtn galdone" href="/"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Fertig</a>
+  <span class="galact">
+    <button class="galbtn" type="button" data-gal="zufall" hidden><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>Zufall</button>
+    <a class="galbtn" href="/settings#wallpaper"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Eigenes Bild</a>
+  </span>
+</header>
+{% if ui_style not in ('folio', 'desktop') %}
+<section class="card galno"><h2>Hintergrundbilder gibt es in den Stilen Folio und Desktop</h2>
+  <p class="muted">Dein Stil hat ein festes Aussehen. Stelle ihn in den Einstellungen um, dann kannst du hier aussuchen.</p>
+  <a class="btn primary" href="/settings#allgemein">Stil umstellen</a></section>
+{% else %}
+<form method="post" action="/settings/wall" class="galform" id="galerie">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="galname" aria-live="polite"><h1>{{ curwall.w.name }}</h1><p><span>{{ curwall.credit }}</span>{% if curwall.w.lic is not string %} <a href="{{ curwall.w.lic[1] }}" target="_blank" rel="noopener noreferrer">{{ curwall.w.lic[0] }}</a>{% endif %}</p></div>
+  <div class="galbar">
+    <nav class="galtabs" aria-label="Gruppen">{% for g in groups if g['items'] %}<a href="#g-{{ g.id }}">{{ g.name }}</a>{% endfor %}</nav>
+    <div class="galstrip" tabindex="-1">
+      {% for g in groups if g['items'] %}
+      <div class="galgroup" id="g-{{ g.id }}" role="group" aria-label="{{ g.name }}">
+        {% for i in g['items'] %}
+        <button class="gt" name="wall" value="{{ i.id }}" aria-pressed="{{ 'true' if i.id == cur else 'false' }}" data-credit="{{ i.credit }}"{% if i.w.lic is not string %} data-lic="{{ i.w.lic[1] }}" data-licname="{{ i.w.lic[0] }}"{% endif %}{% if i.w.kind == 'video' %} data-video="/static/walls/{{ i.id }}-t.mp4?v=2"{% endif %}>
+          {%- if i.w.kind in ('css', 'std') %}<span class="gsw w-{{ i.id }}"></span>
+          {%- elif i.w.kind == 'eigen' %}<img src="/wallpaper?v={{ photo[1] }}" alt="" loading="lazy" decoding="async">
+          {%- else %}<img src="/static/walls/{{ i.id }}-t.webp?v=2" alt="" width="400" height="250" loading="lazy" decoding="async">
+          {%- if i.w.kind == 'video' %}<svg class="gplay" width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>{% endif %}
+          {%- endif %}<b>{{ i.w.name }}</b></button>
+        {% endfor %}
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</form>
+{% endif %}
+{% endblock %}
