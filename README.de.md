@@ -84,6 +84,7 @@ Nur-Lese-Spiegel für einen zweiten Server, nächtliche Backups.
 14. [Hilfe bei Problemen](#hilfe-bei-problemen)
 15. [Sicherheit](#sicherheit)
 16. [Aufbau des Projekts](#aufbau-des-projekts)
+17. [Lizenz](#lizenz)
 
 ---
 
@@ -629,3 +630,11 @@ earnwatch/
 
 Die Schriften **Sora** und **JetBrains Mono** stehen unter der SIL Open Font License
 (Lizenzen in `app/earnwatch/static/fonts/`) und werden lokal ausgeliefert – es wird nichts von außen nachgeladen.
+
+## Lizenz
+
+EarnWatch ist freie Software: © 2026 kryptostar10, veröffentlicht unter der
+**[GNU Affero General Public License v3.0 oder später](LICENSE)** (AGPL-3.0-or-later).
+Du darfst EarnWatch nutzen, verändern und weitergeben. Wer eine veränderte Version weitergibt
+oder anderen über das Netz anbietet, muss deren Quellcode unter derselben Lizenz offenlegen.
+EarnWatch wird ohne jede Gewährleistung bereitgestellt.

@@ -1672,3 +1672,4 @@ svg rect[data-tip].on:not(.hit),svg circle[data-tip].on{filter:brightness(1.18);
 @container (max-width:540px){.pwnow{max-width:none}}
 .devrow:has(.powercard){align-items:stretch}.devrow .minecard{align-content:start}
 @container (max-width:330px){.pwtab{font-size:12.5px}.pwtab :is(th,td){padding-left:6px}}
+.licnote{text-align:center;margin:18px 0 6px}.licnote a{color:inherit}

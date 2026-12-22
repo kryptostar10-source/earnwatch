@@ -3,6 +3,7 @@ name = "earnwatch-desktop"
 version = "1.0.2"
 description = "EarnWatch als Programm für Windows und Mac"
 edition = "2021"
+license = "AGPL-3.0-or-later"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
