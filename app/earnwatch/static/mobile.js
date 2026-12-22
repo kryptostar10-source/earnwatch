@@ -1,8 +1,9 @@
 // EarnWatch: Ein-/Ausklappen in den Einstellungen (eigene Datei, kein Inline-Skript).
 // Jeder Bereich klappt per Klick auf die Überschrift. Was offen ist, merkt sich der Browser.
 // Offen bleibt immer: der Bereich aus dem Link (#rechner …) und Bereiche mit einer Meldung.
-(function () {
+function ewFold() {
   "use strict";
+  window.onhashchange = null;   // gehört zu einer früheren Seite
   var KEY = "ew_settings_open";
   var heads = [];
   document.querySelectorAll("section.setcard[id] > header, section.foldcard[id] > .cardhead").forEach(function (h) {
@@ -77,18 +78,21 @@
     var head = target.querySelector(":scope > header");
     if (head && head.nextSibling) target.insertBefore(copy, head.nextSibling); else target.appendChild(copy);
   }
-  window.addEventListener("hashchange", function () { reveal(decodeURIComponent(location.hash.slice(1)), true); });
-})();
+  window.onhashchange = function () { reveal(decodeURIComponent(location.hash.slice(1)), true); };
+}
 
 // Foto-Vorschläge: Vorschaubild ausblenden, falls es (noch) nicht geladen werden konnte
-(function () {
+function ewThumbs() {
   "use strict";
   function hide(i) { i.style.visibility = "hidden"; }
   document.querySelectorAll("img.pthumb").forEach(function (i) {
     if (i.complete && i.naturalWidth === 0) hide(i);
     else i.addEventListener("error", function () { hide(i); });
   });
-})();
+}
+
+// „ew:page“ meldet nav.js, wenn es eine neue Seite eingesetzt hat
+[ewFold, ewThumbs].forEach(function (f) { f(); document.addEventListener("ew:page", f); });
 
 // Animierter Hintergrund: nur auf großen Bildschirmen und ohne „Bewegung reduzieren“; pausiert im Hintergrund-Tab
 (function () {

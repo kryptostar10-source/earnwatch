@@ -114,6 +114,7 @@ class SecurityHeaders:
                 await send({"type": "http.response.body", "body": "Anfrage zu groß".encode()})
                 return
         received = 0
+        nav = any(k == b"x-ew-nav" for k, _ in scope.get("headers", []))
         is_https = scope.get("scheme") == "https" or any(
             k == b"x-forwarded-proto" and v == b"https" for k, v in scope.get("headers", []))
 
@@ -129,6 +130,11 @@ class SecurityHeaders:
         async def _send(msg):
             if msg["type"] == "http.response.start":
                 h = msg.setdefault("headers", [])
+                if nav and msg["status"] == 303:
+                    # nav.js tauscht die Seite selbst aus und braucht dafür das Ziel samt #Stelle – die verrät eine
+                    # normale Weiterleitung einem Skript nicht
+                    msg["status"] = 200
+                    h[:] = [(b"x-ew-location" if k.lower() == b"location" else k, v) for k, v in h]
                 if is_https:  # nur über HTTPS: Browser soll nie wieder unverschlüsselt fragen
                     h.append((b"strict-transport-security", b"max-age=31536000"))
                 for k, v in (

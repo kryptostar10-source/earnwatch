@@ -1525,6 +1525,7 @@ svg rect[data-tip].on:not(.hit),svg circle[data-tip].on{filter:brightness(1.18);
 .w-welle-a{background:#123a8a url(/static/walls/welle-a-t.jpg?v=1) center/cover no-repeat}
 :root[data-wall=neon-a][data-wall] body::before{background:#06070f url(/static/walls/neon-a.jpg?v=1) center/cover no-repeat}
 .w-neon-a{background:#06070f url(/static/walls/neon-a-t.jpg?v=1) center/cover no-repeat}
+.ew-busy,.ew-busy *{cursor:progress!important}   /* nav.js holt gerade die neue Seite */
 .wallvid{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;z-index:-1;pointer-events:none;background:transparent}
 :root[data-wall=tropfen-a][data-theme=dark] body::before,:root[data-wall=tropfen-a][data-theme=dark] .wallvid,:root[data-wall=ringe-a][data-theme=dark] body::before,:root[data-wall=ringe-a][data-theme=dark] .wallvid{filter:brightness(.55) saturate(1.1)}
 :root[data-wall=welle-a][data-theme=dark] body::before,:root[data-wall=neon-a][data-theme=dark] body::before{filter:none}

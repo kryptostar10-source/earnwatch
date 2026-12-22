@@ -1,8 +1,7 @@
 // EarnWatch: Live-Werte der Rechner jede Sekunde nachladen (nur eigene Daten, nur angemeldet).
 (function () {
   "use strict";
-  var boxes = document.querySelectorAll("[data-pc]");
-  if (!boxes.length || !window.fetch) return;
+  if (!window.fetch) return;
   var busy = false, fails = 0;
   function set(el, key, val) {
     var t = el.querySelectorAll('[data-k="' + key + '"]');
@@ -34,8 +33,6 @@
       }
     }
   }
-  var detail = document.querySelector("[data-pcdetail]");
-  var detailId = detail ? detail.getAttribute("data-pcdetail") : null;
   function applyDetail(d) {
     apply([d]);
     var st = document.querySelector('[data-k="status"]');
@@ -52,8 +49,9 @@
     }
   }
   function tick() {
-    if (busy || document.hidden) return;
+    if (busy || document.hidden || !document.querySelector("[data-pc]")) return;
     busy = true;
+    var detail = document.querySelector("[data-pcdetail]"), detailId = detail && detail.getAttribute("data-pcdetail");
     var url = detailId && /^[a-f0-9]{12}$/.test(detailId) ? "/api/pcs/" + detailId : "/api/pcs";
     fetch(url, { credentials: "same-origin", cache: "no-store" })
       .then(function (r) { if (!r.ok) throw r.status; return r.json(); })

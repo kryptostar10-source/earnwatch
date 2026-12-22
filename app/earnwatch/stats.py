@@ -127,6 +127,7 @@ def balance_history(platforms: list[dict], by_pf: dict, stand: dict, imported: d
 def compute(view: str = "day", period: str = "week") -> dict:
     rows = db.snapshots()
     hidden = db.hidden_platforms()   # ausgeblendete Plattformen tauchen nirgends auf
+    factors = {pf: usd_factor(pf) for pf in PLATFORMS}   # einmal nachlesen, nicht für jeden Messwert neu
     by_pf: dict[str, list] = defaultdict(list)
     for r in rows:
         if r["platform"] not in hidden:
@@ -243,7 +244,7 @@ def compute(view: str = "day", period: str = "week") -> dict:
         if pf in hidden:
             continue
         pts = by_pf.get(pf, [])
-        fac = usd_factor(pf)
+        fac = factors[pf]
         bal = pts[-1][1] if pts else None
         p = {
             "id": pf, "cat": meta.get("cat", "bandwidth"), "name": meta["name"], "color": meta["color"], "unit": meta["unit"], "short": meta["short"],
@@ -296,7 +297,7 @@ def compute(view: str = "day", period: str = "week") -> dict:
     for label, s, e in buckets(view, today, first_day):
         vals = {}
         for pf in PLATFORMS:
-            fac = usd_factor(pf)
+            fac = factors[pf]
             if fac is not None:
                 vals[pf] = period_sum(pf, s, e) * fac
         chart.append({"label": label, "values": vals, "start": s})
@@ -321,8 +322,8 @@ def compute(view: str = "day", period: str = "week") -> dict:
 
     since = today - dt.timedelta(days=90)
     balance_series = {
-        pf: [(t, b * usd_factor(pf)) for t, b in pts if day_of(t) >= since]
-        for pf, pts in by_pf.items() if pf in PLATFORMS and usd_factor(pf) is not None
+        pf: [(t, b * factors[pf]) for t, b in pts if day_of(t) >= since]
+        for pf, pts in by_pf.items() if factors.get(pf) is not None
     }
     payouts.sort(key=lambda x: x["ts"], reverse=True)
 

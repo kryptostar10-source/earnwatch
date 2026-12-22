@@ -564,7 +564,7 @@ EarnWatch is built with security in mind from the ground up:
 | **Access** | Its own IP in your home network, **HTTPS only**, private networks only. On the go only via Tailscale – never open to the internet |
 | **Login** | scrypt password hashing, lock after 5 failed attempts (per IP **and** per user), optional **2FA** or **passkey/Face ID** |
 | **Stored logins** | Encrypted, **never** shown again or written to logs |
-| **Web protection** | Every form needs a secret token (CSRF) and its origin is checked. Strict CSP: **no JavaScript** on the pages (only exception: the passkey file on the login and settings pages) |
+| **Web protection** | Every form needs a secret token (CSRF) and its origin is checked. Strict CSP: JavaScript **only from EarnWatch's own bundled files** – nothing third-party, nothing inline |
 | **Container** | EarnWatch runs without root, with a read-only file system and **no access to Docker** |
 | **Earning apps** | Run in their own network and are blocked from your home network by the **LAN lock** |
 | **First setup** | The first account can only be created with the secret setup token |

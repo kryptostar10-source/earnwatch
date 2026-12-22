@@ -2,9 +2,8 @@
 // Der Server fragt Duino-Coin höchstens alle 5 s – mehr lässt der Duino-Server nicht zu.
 (function () {
   "use strict";
-  var boxes = document.querySelectorAll("[data-duco]");
-  if (!boxes.length || !window.fetch) return;
-  var busy = false, fails = 0;
+  if (!window.fetch) return;
+  var boxes = [], busy = false, fails = 0;
   function each(key, fn) {
     for (var b = 0; b < boxes.length; b++) {
       var t = boxes[b].querySelectorAll('[data-d="' + key + '"]');
@@ -65,7 +64,8 @@
     if (d.rigs && d.rigs.length) rigs(d.rigs);
   }
   function tick() {
-    if (busy || document.hidden) return;
+    boxes = document.querySelectorAll("[data-duco]");
+    if (busy || document.hidden || !boxes.length) return;
     busy = true;
     fetch("/api/duco", { credentials: "same-origin", cache: "no-store" })
       .then(function (r) { if (!r.ok) throw r.status; return r.json(); })

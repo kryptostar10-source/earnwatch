@@ -95,6 +95,7 @@
   window.addEventListener("scroll", function () { if (tip && !tip.hidden) hide(); }, { passive: true });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") hide(); });
 
+  document.addEventListener("ew:page", function () { hide(); prep(); });   // neue Seite, siehe nav.js
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { prep(); });
   else prep();
 })();

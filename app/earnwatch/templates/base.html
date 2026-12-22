@@ -18,11 +18,13 @@
 <meta name="theme-color" content="#07090c" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#eef2f8" media="(prefers-color-scheme: light)">
 <meta name="format-detection" content="telephone=no">
-{% if collecting %}<meta http-equiv="refresh" content="4">{% endif %}
+{% set anim = wall_anim and ui_style in ('folio', 'desktop') %}
+{# Läuft ein Abruf, lädt sich die Seite alle 4 s neu – bei animiertem Hintergrund übernimmt das nav.js, ohne ihn neu zu starten #}
+{% if collecting %}{% if anim %}<noscript><meta http-equiv="refresh" content="4"></noscript>{% else %}<meta http-equiv="refresh" content="4">{% endif %}{% endif %}
 {% block head %}{% endblock %}
 </head>
 <body{% if intro %} class="has-intro"{% endif %}>
-{% if wall_anim and ui_style in ('folio', 'desktop') %}<video class="wallvid" data-src="/static/walls/{{ wall }}.mp4?v=1" preload="none" poster="/static/walls/{{ wall }}.jpg?v=1" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>{% endif %}
+{% if anim %}<video class="wallvid" data-src="/static/walls/{{ wall }}.mp4?v=1" preload="none" poster="/static/walls/{{ wall }}.jpg?v=1" autoplay muted loop playsinline disablepictureinpicture disableremoteplayback aria-hidden="true" tabindex="-1"></video>{% endif %}
 {% if intro and user %}
 <div class="intro" aria-hidden="true">
   <div class="intro-inner">
@@ -112,6 +114,7 @@
     <script src="/static/live-duco.js?v={{ asset_v }}" defer></script>
     <script src="/static/chart-tip.js?v={{ asset_v }}" defer></script>
     <script src="/static/mobile.js?v={{ asset_v }}" defer></script>
+    {% if anim %}<script src="/static/nav.js?v={{ asset_v }}" defer></script>{% endif %}
     <div class="topbar" aria-hidden="true">
       <span class="tb-user"><span class="tb-av">{{ (user.username or '?')[:1]|upper }}</span>Willkommen, {{ user.username }}</span>
       <span class="tb-mid"><span class="livedot"></span>{% if status.next_in is none %}Erster Abruf läuft gleich{% elif status.next_in < 1 %}Nächster Abruf gleich{% else %}Nächster Abruf in {{ status.next_in }} Min{% endif %}{% if status.containers %} · Container {{ status.containers.up }}/{{ status.containers.total }}{% endif %}</span>

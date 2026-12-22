@@ -1,6 +1,6 @@
-// EarnWatch – Passkey (Face ID / Touch ID). Das einzige Skript der Seite, nur auf Login & Einstellungen.
+// EarnWatch – Passkey (Face ID / Touch ID), nur auf Login & Einstellungen.
 "use strict";
-(function () {
+function ewPasskey() {
   const $ = (id) => document.getElementById(id);
   const csrf = (document.querySelector('meta[name="csrf-token"]') || {}).content || "";
   const isIp = /^[0-9.]+$/.test(location.hostname) || location.hostname.includes(":");
@@ -69,4 +69,6 @@
       } catch (e) { say(msg, nice(e), true); }
     });
   }
-})();
+}
+ewPasskey();
+document.addEventListener("ew:page", ewPasskey);   // neue Seite, siehe nav.js
