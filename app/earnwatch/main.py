@@ -32,8 +32,10 @@ from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 from markupsafe import Markup
 
-from . import achievements, agents, auth, backup, icons, mirror, wallpaper, webauthn, charts, config, db, events, fx, notify, stats, totp, walls
-from .collectors import CATEGORIES, PLATFORMS
+from . import (achievements, agents, auth, backup, icons, mining, mirror, prices, wallpaper, webauthn, charts, config, db, events, fx,
+               notify, stats, totp, walls)
+from .collectors import CATEGORIES, CATEGORY_TEXT, PLATFORMS
+from .services import SERVICES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("earnwatch")
@@ -46,11 +48,16 @@ BASE = Path(__file__).parent
 templates = Jinja2Templates(directory=str(BASE / "templates"))
 templates.env.globals["money"] = charts.money
 templates.env.globals["amount"] = charts.amount
+templates.env.globals["limit"] = charts.limit
 templates.env.globals["hashfmt"] = charts.hashfmt
 templates.env.globals["fmt_bits"] = agents.fmt_bits
 templates.env.globals["fmt_watt"] = agents.fmt_watt
+# Farben der Plattformen aus services.py (die der älteren stehen in style.css). In style.css gelten Hell und Frost danach trotzdem.
+PF_CSS = "".join(f"[data-pf={k}]{{--pc:{m['color']}}}.dot[data-pf={k}]{{background:{m['color']}}}"
+                 f".badge[data-pf={k}]{{color:color-mix(in srgb,{m['color']} 52%,#fff);background:color-mix(in srgb,{m['color']} 24%,transparent)}}\n"
+                 for k, m in SERVICES.items())
 # Versionsnummer der Dateien unter /static/: ändert sich mit jedem Update, damit Browser die neue Fassung holen
-templates.env.globals["asset_v"] = hashlib.sha256(b"".join(
+templates.env.globals["asset_v"] = hashlib.sha256(PF_CSS.encode() + b"".join(
     f.read_bytes() for f in sorted((BASE / "static").glob("*.*")) if f.suffix in (".css", ".js"))).hexdigest()[:10]
 templates.env.globals["fmt_bytes"] = agents.fmt_bytes
 templates.env.globals["pc_spark"] = charts.pc_spark
@@ -73,7 +80,24 @@ def _ago(ts):
     return dt.datetime.fromtimestamp(ts, stats.TZ).strftime("%d.%m.%Y")
 
 
+def _soon(d: dt.date) -> str:
+    """Voraussichtlicher Tag einer Auszahlung: „heute“, „morgen“, „in 9 Tagen (31.12.)“, „im März 2027“."""
+    n = (d - dt.datetime.now(stats.TZ).date()).days
+    if n < 2:
+        return "voraussichtlich " + ("heute" if n < 1 else "morgen")
+    return f"in etwa {n} Tagen ({d:%d.%m.})" if n <= 45 else f"etwa im {MONTHS[d.month - 1]} {d.year}"
+
+
+def _when(d: dt.date) -> str:
+    """Kurz für Listen: „heute“, „31.12.“, „März 2027“."""
+    n = (d - dt.datetime.now(stats.TZ).date()).days
+    return "heute" if n < 1 else "morgen" if n < 2 else f"{d:%d.%m.}" if n <= 45 else f"{MONTHS[d.month - 1]} {d.year}"
+
+
+MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"]
 templates.env.filters["ago"] = _ago
+templates.env.filters["bald"] = _soon
+templates.env.filters["wann"] = _when
 templates.env.filters["dtfmt"] = lambda ts: dt.datetime.fromtimestamp(ts, stats.TZ).strftime("%d.%m.%Y %H:%M") if ts else "–"
 
 _collect_lock = asyncio.Lock()
@@ -204,6 +228,9 @@ def current_wall(user: bool = True) -> tuple[str, dict | None]:
     return wid, {"id": wid, "kind": w.kind, "dark": w.dark, "tall": w.tall, "photo_v": own[1] if own else 0}
 
 
+DOCK_MAX = 28   # mehr Plattformen passen nicht lesbar ins Dock – die übrigen stehen auf der Übersicht
+
+
 def render(request: Request, name: str, ctx: dict | None = None, status: int = 200):
     ctx = dict(ctx or {})
     ctx["csrf"] = auth.csrf_token(request.session)
@@ -221,7 +248,7 @@ def render(request: Request, name: str, ctx: dict | None = None, status: int = 2
         running = _collect_lock.locked() or any(not t.done() for t in _bg_tasks)
         waiting = request.session.get("await_collect")
         if running and waiting:
-            ctx["collecting"] = True   # Seite lädt sich per <meta refresh> neu, bis der Abruf fertig ist
+            ctx["collecting"] = True   # Seite erneuert sich, bis der Abruf fertig ist (nav.js, ohne JavaScript per <meta refresh>)
         elif waiting:
             request.session.pop("await_collect", None)
             try:
@@ -231,13 +258,16 @@ def render(request: Request, name: str, ctx: dict | None = None, status: int = 2
             if res.get("ts", 0) >= waiting and not ctx["flash"]:
                 ctx["flash"] = {"msg": str(res.get("msg", ""))[:400], "kind": res.get("kind") if res.get("kind") in ("ok", "warn", "err") else "ok"}
     if ctx["user"]:
+        shown = db.shown_platforms() & PLATFORMS.keys()
+        ctx["shown_n"], ctx["all_n"] = len(shown), len(PLATFORMS)
         interval = max(15, int(db.get_setting("interval_min", str(config.INTERVAL_MIN_DEFAULT))))
         last = int(db.get_setting("last_collect_ts", "0") or 0)
         nxt = max(0, int((last + interval * 60 - time.time()) / 60)) if last else None
         if ctx["ui_style"] == "desktop":   # Dock + Menüleisten-Uhr nur für den Desktop-Stil
-            conf = db.configured_platforms()
-            ctx["dock"] = [{"id": k, "short": v["short"], "color": v["color"], "name": v["name"],
-                            "icon": icons.available(k)} for k, v in PLATFORMS.items() if k in conf]
+            inuse = db.configured_platforms()
+            keys = sorted((k for k in PLATFORMS if k in shown), key=lambda k: k not in inuse) if len(shown) > DOCK_MAX else [k for k in PLATFORMS if k in shown]
+            ctx["dock"] = [{"id": k, "short": PLATFORMS[k]["short"], "color": PLATFORMS[k]["color"], "name": PLATFORMS[k]["name"],
+                            "icon": icons.available(k)} for k in keys[:DOCK_MAX]]
             n = dt.datetime.now(stats.TZ)
             ctx["clock"] = (f'{["Mo.", "Di.", "Mi.", "Do.", "Fr.", "Sa.", "So."][n.weekday()]} {n.day}. '
                             f'{["Jan.", "Feb.", "März", "Apr.", "Mai", "Juni", "Juli", "Aug.", "Sep.", "Okt.", "Nov.", "Dez."][n.month - 1]} {n:%H:%M}')
@@ -441,6 +471,13 @@ async def duco_reset(request: Request):
     return redirect("/p/duinocoin")
 
 
+def _save_info(pf: str, info: dict) -> None:
+    """Zusatzangaben merken; bei Minern und GPUs auch, wann zuletzt etwas lief (für die Karten auf der Übersicht)."""
+    if PLATFORMS[pf].get("cat") in ("mining", "gpu"):
+        info = mining.stamp(info, _json_setting(f"info_{pf}"), int(time.time()))
+    db.set_setting(f"info_{pf}", json.dumps(info))
+
+
 async def collect_all(only: str | None = None) -> list:
     """Alle Plattformen abrufen – oder mit only nur eine (z. B. direkt nach dem Speichern eines Zugangs)."""
     results = []
@@ -491,7 +528,7 @@ async def collect_all(only: str | None = None) -> list:
                         db.set_setting(f"price_{res.platform}", str(res.price_usd))
                     if res.platform == "duinocoin":
                         _count_duco_shares(res.info)
-                    db.set_setting(f"info_{res.platform}", json.dumps(res.info))
+                    _save_info(res.platform, res.info)
                     if res.new_creds:
                         db.save_credentials(res.platform, res.new_creds)
                     log.info("%s: Stand %.6f %s", rmeta["name"], res.balance, rmeta["unit"])
@@ -499,6 +536,7 @@ async def collect_all(only: str | None = None) -> list:
                     db.add_run(res.platform, False, res.message)
                     log.warning("%s: %s", rmeta["name"], res.message)
                 results.append(res)
+        await run_in_threadpool(prices.update, [only] if only else db.shown_platforms())   # auch für Plattformen mit Hand-Eingabe
         try:
             achievements.evaluate(stats.compute())
         except Exception:
@@ -678,6 +716,8 @@ def _check_second_factor(user, code: str) -> bool:
 
 
 async def login_2fa(request: Request):
+    if current_user(request):   # schon angemeldet: Ein fremder Link auf diese Adresse darf niemanden abmelden
+        return redirect("/")
     user = _pending_login_user(request)
     if not user:
         request.session.clear()
@@ -818,11 +858,8 @@ async def dashboard(request: Request):
     greeting = ("Gute Nacht" if hour < 5 else "Guten Morgen" if hour < 11 else
                 "Guten Tag" if hour < 17 else "Guten Abend" if hour < 22 else "Gute Nacht")
     weekdays = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
-    months = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
-              "September", "Oktober", "November", "Dezember"]
-    duino = next((p for p in data["platforms"] if p["id"] == "duinocoin"), None)
-    dgb = next((p for p in data["platforms"] if p["id"] == "digibyte" and p["configured"]), None)
-    unm = next((p for p in data["platforms"] if p["id"] == "unmineable" and p["configured"]), None)
+    pcs, interval = agents.overview(), max(15, int(db.get_setting("interval_min", str(config.INTERVAL_MIN_DEFAULT))))
+    strom = _power_card(pcs, data, now.date())
     # Guthaben-Verlauf: groß über wählbaren Zeitraum (Folio, Desktop), klein über 30 Tage in der Guthaben-Karte.
     # Ohne Auswahl 3 Monate – solange es noch wenig Daten gibt kürzer, damit das Diagramm nicht fast leer ist.
     history, heat, paid = data["history"], data["heat"], data["history_paid"]
@@ -847,10 +884,13 @@ async def dashboard(request: Request):
         "view": view,
         "period": period,
         "greeting": greeting,
-        "today_str": f"{weekdays[now.weekday()]}, {now.day}. {months[now.month - 1]}",
+        "today_str": f"{weekdays[now.weekday()]}, {now.day}. {MONTHS[now.month - 1]}",
         "bar_svg": charts.bar_chart(data["chart"]),
         "folio_svg": charts.folio_area(history, fdays_n, heat, paid),
-        "strom": _power_card(agents.overview(), data, now.date()),
+        "strom": strom,
+        "mines": mining.cards(data["platforms"], interval),
+        "fc": _forecast_card(data, strom, now),
+        "month_name": MONTHS[now.month - 1],
         "folio_range": frange,
         "folio_gain": sum(v for d, v in heat.items() if d >= fstart),
         "folio_paid": sum(v for d, items in paid.items() if d >= fstart for _, v in items),
@@ -863,16 +903,13 @@ async def dashboard(request: Request):
         "donut_svg": charts.donut(data["share"], "gesamt"),
         "kpi_waves": _kpi_waves(data),
         "donut_legend": charts.donut_legend(data["share"]),
-        "miners_svg": charts.miners(duino["info"].get("rigs", [])) if duino and duino["configured"] else None,
-        "duino": duino,
-        "dgb": dgb,
-        "unm": unm,
-        "unm_miners_svg": charts.miners(unm["info"].get("rigs", []), color="#F59E0B") if unm else None,
-        "dgb_miners_svg": charts.miners(dgb["info"].get("rigs", []), color="#2563EB") if dgb else None,
         "sparks": {p["id"]: charts.spark(p["spark"], p["color"]) for p in data["platforms"]},
         "names": {k: v["name"] for k, v in PLATFORMS.items()},
-        "units": {k: v["unit"] for k, v in PLATFORMS.items()},
+        "units": {k: v["unit"] for k, v in PLATFORMS.items()} | {p["id"]: p["unit"] for p in data["platforms"]},
     })
+
+
+OWN_POOL_CARD = ("duinocoin", "digibyte", "unmineable")   # haben auf ihrer Seite eigene, ausführlichere Karten
 
 
 async def platform_page(request: Request):
@@ -883,8 +920,12 @@ async def platform_page(request: Request):
     if pf not in PLATFORMS:   # nur bekannte Plattformen, alles andere -> 404
         return PlainTextResponse("Nicht gefunden", status_code=404)
     if pf in db.hidden_platforms():
-        flash(request, f"{PLATFORMS[pf]['name']} ist ausgeblendet – unter Einstellungen wieder einblenden.", "warn")
-        return redirect(f"/settings#{pf}")
+        flash(request, f"{PLATFORMS[pf]['name']} ist ausgeblendet – hier kannst du sie wieder einblenden.", "warn")
+        return redirect("/ausgeblendet")
+    shown = db.shown_platforms()
+    if pf not in shown:   # bekannt, aber noch nicht hinzugefügt
+        flash(request, f"{PLATFORMS[pf]['name']} ist noch nicht dabei – setz ein Häkchen, um sie hinzuzufügen.", "warn")
+        return redirect(f"/hinzufuegen?g={PLATFORMS[pf]['cat']}#add-{pf}")
     view = request.query_params.get("view", "day")
     if view not in ("day", "week", "month", "year"):
         view = "day"
@@ -894,7 +935,8 @@ async def platform_page(request: Request):
     det = stats.platform_detail(pf, view, period)
     p = det["p"]
     return render(request, "platform.html", {
-        "user": user, "x": det, "p": p, "view": view, "period": period,
+        "user": user, "x": det, "p": p, "view": view, "period": period, "meta": PLATFORMS[pf],
+        "fresh": det["since"] is None and not (p["run"] and p["run"]["ok"]), "month_name": MONTHS[dt.datetime.now(stats.TZ).month - 1],
         "bars_svg": charts.platform_bars(det["bars"], p["color"], p["unit"], det["avg"]),
         "shares_svg": charts.count_bars(p["info"].get("shares", {}).get("days", []), "#f59e0b")
                       if pf == "duinocoin" and p["configured"] else None,
@@ -902,13 +944,15 @@ async def platform_page(request: Request):
         "wd_svg": charts.weekday_bars(det["weekday"], p["color"], p["unit"]),
         "heat_svg": charts.heatmap(det["heat"], p["unit"]),
         "miners_svg": charts.miners(p["info"].get("rigs", []), color=PLATFORMS[pf]["color"])
-                      if pf in ("duinocoin", "digibyte", "unmineable") and p["configured"] else None,
+                      if p["configured"] and (p["info"].get("rigs") or pf in OWN_POOL_CARD) else None,
+        "own_pool": pf in OWN_POOL_CARD, "host": urlparse(PLATFORMS[pf]["dashboard"]).hostname,
         "hash_svg": charts.hash_spark(p["info"].get("hist", [])) if pf == "digibyte" and p["configured"] else None,
-        "others": [(k, v["name"], v["short"]) for k, v in PLATFORMS.items()],
+        "others": [(k, v["name"], v["short"]) for k, v in PLATFORMS.items() if k in shown],
     })
 
 
-_bg_tasks: set = set()
+_bg_tasks: set = set()      # Abrufe – solange einer läuft, erneuert sich die Seite
+_quiet_tasks: set = set()   # anderes im Hintergrund
 
 
 def _power_card(pcs: list[dict], data: dict, today: dt.date) -> dict | None:
@@ -938,6 +982,20 @@ def _power_card(pcs: list[dict], data: dict, today: dt.date) -> dict | None:
     return {**p, "rows": rows, "price_txt": f"{whole},{cent.rstrip('0'):0<2}", "bars": charts.power_bars(bars), "share": m["cost"] / m["earned"] * 100 if m["earned"] > 0 else None}
 
 
+def _forecast_card(data: dict, strom: dict | None, now: dt.datetime) -> dict | None:
+    """Prognose-Karte: Monat mit Spanne und Verlauf, die nächsten Auszahlungen und was nach dem Strom übrig bleibt."""
+    fc = data["forecast"]
+    if not fc:
+        return None
+    today, net = now.date(), None
+    if strom:   # Strom bis heute + üblicher Verbrauch der letzten zwei Wochen für den Rest des Monats
+        since = dt.date.fromisoformat(strom["since"])
+        back = [strom["days"].get(d.isoformat(), 0.0) for i in range(1, 15) if (d := today - dt.timedelta(days=i)) >= since]
+        per_day = sum(back) / len(back) if back else strom["days"].get(today.isoformat(), 0.0) / max(fc["frac"], 0.1)
+        net = fc["month"] - strom["rows"][2]["cost"] - agents.eur_to_usd(per_day * (fc["left"] + 1 - fc["frac"]) * strom["price"])
+    return {**fc, "svg": charts.forecast_chart(fc), "net": net}
+
+
 async def _manual_collect():
     """Läuft im Hintergrund – die Seite muss nicht 30 Sekunden auf alle Anbieter warten."""
     try:
@@ -958,6 +1016,21 @@ async def _manual_collect():
         log.exception("Fehler beim manuellen Abruf")
         msg, kind = "Abruf fehlgeschlagen – Details im Container-Log.", "err"
     db.set_setting("manual_result", json.dumps({"ts": time.time(), "msg": msg[:400], "kind": kind}))
+
+
+def _typed_amount(text: str, unit: str) -> float | None:
+    """Von Hand eingetragener Betrag: „3,47“, „1.234,56“, „$3.47“ – bei Dollar-Plattformen auch „3,20 €“ (wird umgerechnet)."""
+    euro = "€" in text or "eur" in text.lower()
+    t = re.sub(r"[^\d.,\-]", "", text)
+    if "," in t and "." in t:   # das hintere Zeichen ist das Komma, das andere trennt Tausender
+        t = t.replace("." if t.rfind(",") > t.rfind(".") else ",", "")
+    try:
+        val = float(t.replace(",", "."))
+    except ValueError:
+        return None
+    if euro and unit == "USD":
+        val = agents.eur_to_usd(val)
+    return val if 0 <= val < 1e9 and (unit != "USD" or val < 1e6) else None
 
 
 def _back_target(form) -> str:
@@ -1124,6 +1197,39 @@ async def hidden_page(request: Request):
 _last_single: dict[str, float] = {}
 
 
+def _put_away(pf: str) -> bool:
+    """Plattform aus der Anzeige nehmen: Mit Zugang oder Messwerten wird sie nur ausgeblendet (dann True), sonst ganz entfernt."""
+    kept = pf in db.configured_platforms(include_hidden=True) or pf in db.platforms_with_data()
+    if kept:
+        db.set_hidden(pf, True)
+    db.set_added(pf, False)
+    return kept
+
+
+async def add_page(request: Request):
+    """Auswahl aller Plattformen: vier Gruppen, Suche, Häkchen. Ohne Skript filtern g und q auf dem Server, sonst hinzufuegen.js."""
+    user = current_user(request)
+    if not user:
+        return redirect("/login" if db.user_count() else "/setup")
+    names, q = dict(CATEGORIES), request.query_params.get("q", "").strip()[:60]
+    group = request.query_params.get("g")
+    group = group if group in names else CATEGORIES[0][0]
+    words = q.lower().split()
+    shown, hidden = db.shown_platforms(), db.hidden_platforms()
+    items = []
+    for pf, m in PLATFORMS.items():
+        unit = {"USD": "Dollar", "COIN": "Coins", "Punkte": "Punkte"}.get(m["unit"], m["unit"])
+        text = " ".join((m["name"], m["text"], unit, names[m["cat"]], "von Hand" if m.get("manual") else "automatisch")).lower()
+        items.append({"id": pf, "name": m["name"], "short": m["short"], "text": m["text"], "cat": m["cat"], "unit": unit, "manual": bool(m.get("manual")),
+                      "min": f"{m['min_payout']:.8f}".rstrip("0").rstrip(".").replace(".", ",") + "\u00a0" + unit.replace("Dollar", "$") if m["min_payout"] else "",
+                      "search": text,
+                      "on": pf in shown, "hidden": pf in hidden, "match": all(w in text for w in words) if words else m["cat"] == group})
+    return render(request, "add.html", {
+        "user": user, "items": items, "q": q, "group": "" if words else group,
+        "groups": [{"id": g, "name": n, "text": CATEGORY_TEXT[g], "n": sum(1 for i in items if i["cat"] == g),
+                    "on": sum(1 for i in items if i["cat"] == g and i["on"])} for g, n in CATEGORIES]})
+
+
 async def collect_now(request: Request):
     global _last_manual
     if not current_user(request):
@@ -1198,7 +1304,7 @@ async def settings_page(request: Request):
     user = current_user(request)
     if not user:
         return redirect("/login")
-    conf = db.configured_platforms(include_hidden=True)
+    conf, shown = db.configured_platforms(include_hidden=True), db.shown_platforms()
     return render(request, "settings.html", {
         "user": user,
         "twofa": bool(db.totp_secret(user)),
@@ -1206,8 +1312,9 @@ async def settings_page(request: Request):
         "nevents": notify.EVENTS,
         "topic_suggestion": notify.random_topic(),
         "recovery_left": len(db.recovery_hashes(user)),
-        "platforms": PLATFORMS,
+        "platforms": {k: v for k, v in PLATFORMS.items() if k in shown},
         "configured": conf,
+        "empty": shown - conf.keys() - db.platforms_with_data(),   # hinzugefügt, aber noch leer: lässt sich ganz entfernen
         "runs": db.last_runs(),
         "containers": _json_setting("containers"),
         "exp": {pf: int(db.get_setting(f"cred_exp_{pf}", "") or 0) for pf in conf},
@@ -1219,7 +1326,6 @@ async def settings_page(request: Request):
         "theme": db.get_setting("theme", "auto"),
         "eur_rate": float(db.get_setting("eur_rate", "0") or 0),
         "eur_rate_ts": int(db.get_setting("eur_rate_ts", "0") or 0),
-        "hidden": db.hidden_platforms(),
         "pcs": agents.all_agents(),
         "win_update": agents.windows_update() if any(a.get("os", "windows") == "windows" for a in agents.all_agents()) else "",
         "wallinfo": walls.WALLS[current_wall()[0]],
@@ -1240,7 +1346,8 @@ async def settings_save(request: Request):
     if form is None:
         return forbidden()
     what = request.path_params["what"]
-    if db.is_mirror() and (what in PLATFORMS or what in ("delete", "history", "mirror_src")):
+    pf = form.get("platform", "")
+    if db.is_mirror() and (what in PLATFORMS or what in ("delete", "history", "mirror_src") or what == "platform" and pf not in db.configured_platforms(True)):
         flash(request, "Das ist ein Nur-Lese-Spiegel – Zugänge bitte im Original ändern.", "warn")
         return redirect("/settings")
     if what in ("mirror_src", "mirror_on", "mirror_off"):
@@ -1273,15 +1380,15 @@ async def settings_save(request: Request):
         return redirect("/settings#notify")
     if what in PLATFORMS and PLATFORMS[what].get("manual"):
         meta = PLATFORMS[what]
-        try:
-            val = float((form.get("balance") or "").replace("$", "").replace(",", ".").strip())
-            if not 0 <= val < 1_000_000:
-                raise ValueError
-            db.add_snapshot(what, round(val, 4), meta["unit"])
-            db.add_run(what, True, None)
-            flash(request, f"{meta['name']}: Kontostand {charts.money(val)} eingetragen.")
-        except ValueError:
+        val = _typed_amount(form.get("balance") or "", meta["unit"])
+        if val is None:
             flash(request, "Bitte einen Betrag wie 3,47 eingeben.", "err")
+        else:
+            db.add_snapshot(what, round(val, 8), meta["unit"])
+            db.add_run(what, True, None)
+            if meta.get("coin"):
+                await run_in_threadpool(prices.update, [what])
+            flash(request, f"{meta['name']}: Kontostand {charts.amount(val, meta['unit'])} eingetragen.")
         if form.get("back") == "/":
             return redirect("/")
         if form.get("back") == "detail":   # feste Ziele, keine frei wählbare Weiterleitung
@@ -1308,6 +1415,8 @@ async def settings_save(request: Request):
                   if meta.get("fallback_creds") else f"{meta['name']}: nichts eingetragen.")
         else:
             db.save_credentials(what, data)
+            if form.get("back") == "page":   # von der Seite der Plattform: Sie erneuert sich, bis der erste Abruf fertig ist
+                request.session["await_collect"] = int(time.time())
             # gleich einmal abrufen, damit eine alte Fehlermeldung nicht stehen bleibt (höchstens alle 30 s)
             if meta.get("collect") and not db.is_mirror() and time.time() - _last_single.get(what, 0) > 30:
                 _last_single[what] = time.time()
@@ -1318,6 +1427,26 @@ async def settings_save(request: Request):
                       "das Ergebnis steht in wenigen Sekunden oben (Seite neu laden).")
             else:
                 flash(request, f"{meta['name']}: Zugang verschlüsselt gespeichert.")
+        if form.get("back") == "page":
+            return redirect(f"/p/{what}")
+    elif what == "platform":   # Häkchen auf der Seite „Plattform hinzufügen“
+        if pf not in PLATFORMS:
+            return forbidden()
+        name, on = PLATFORMS[pf]["name"], form.get("on") == "1"
+        if on:
+            db.set_hidden(pf, False)
+            ready = pf in db.shown_platforms()   # war schon eingerichtet und nur ausgeblendet
+            db.set_added(pf, True)
+            task = asyncio.create_task(run_in_threadpool(icons.refresh))   # Symbol fürs Dock
+            _quiet_tasks.add(task)
+            task.add_done_callback(_quiet_tasks.discard)
+            msg = f"{name} ist wieder dabei." if ready else f"{name} ist dabei. Jetzt noch einrichten."
+        else:
+            msg = f"{name} ist weg. Deine Daten bleiben gespeichert." if _put_away(pf) else f"{name} ist wieder weg."
+        if request.headers.get("x-ew-add"):   # hinzufuegen.js bleibt auf der Seite und zeigt die Meldung selbst
+            return JSONResponse({"on": on, "msg": msg}, headers={"cache-control": "no-store"})
+        flash(request, msg)
+        return redirect(f"/hinzufuegen?g={PLATFORMS[pf]['cat']}#add-{pf}")
     elif what == "agent_add":
         try:
             os_kind = form.get("os", "windows")
@@ -1361,16 +1490,18 @@ async def settings_save(request: Request):
         flash(request, "Rechner entfernt – er kann nichts mehr melden.")
         return redirect("/settings#rechner")
     elif what == "visibility":
-        pf = form.get("platform", "")
         if pf in PLATFORMS:
-            hide = form.get("hide") == "1"
-            db.set_hidden(pf, hide)
-            flash(request, f"{PLATFORMS[pf]['name']} " + ("ausgeblendet – wird nicht mehr abgerufen und nirgends angezeigt. Daten bleiben gespeichert."
-                                                       if hide else "wieder eingeblendet."))
+            name = PLATFORMS[pf]["name"]
+            if form.get("hide") != "1":
+                db.set_hidden(pf, False)
+                flash(request, f"{name} wieder eingeblendet.")
+            elif _put_away(pf):
+                flash(request, f"{name} ausgeblendet – wird nicht mehr abgerufen und nirgends angezeigt. Daten bleiben gespeichert.")
+            else:
+                flash(request, f"{name} entfernt.")
             return redirect("/ausgeblendet" if form.get("back") == "/ausgeblendet" and db.hidden_platforms()
                             else f"/settings#{pf}")
     elif what == "delete":
-        pf = form.get("platform", "")
         if pf in PLATFORMS:
             db.delete_credentials(pf)
             flash(request, f"Zugangsdaten für {PLATFORMS[pf]['name']} gelöscht.")
@@ -1485,6 +1616,11 @@ async def export_csv(request: Request):
                     headers={"content-disposition": 'attachment; filename="earnwatch.csv"'})
 
 
+async def platform_css(request: Request):
+    """Farben der Plattformen – für alle gleich, darum wie die Dateien unter /static/ ohne Anmeldung."""
+    return Response(PF_CSS, media_type="text/css; charset=utf-8")
+
+
 async def live_css(request: Request):
     """Live-Geldzähler ohne JavaScript: Startwert + Tempo als CSS-Animation (zählt eine Stunde lang hoch)."""
     css = "/* nicht angemeldet */"
@@ -1492,7 +1628,7 @@ async def live_css(request: Request):
         d = stats.compute("day", "week")
         code, rate = charts.currency()
         bal = d["totals"]["balance"] * rate
-        per_sec = max(0.0, d["totals"]["d7_usd"] / 7 / 86400 * rate) if "d7_usd" in d["totals"] else 0.0
+        per_sec = max(0.0, d["forecast"]["per_day"] / 86400 * rate) if d["forecast"] else 0.0
         dec = 5 if bal < 20000 else 3
         scale = 10 ** dec
         n0 = int(bal * scale)
@@ -1771,7 +1907,7 @@ async def api_duco(request: Request):
                     res = None
                 if res is not None and res.ok:
                     await run_in_threadpool(_count_duco_shares, res.info)
-                    db.set_setting("info_duinocoin", json.dumps(res.info))
+                    _save_info("duinocoin", res.info)
                     _duco_live["data"] = _duco_live_payload(res.info, res.balance)
     if _duco_live["data"] is None:     # noch kein Live-Abruf geklappt: letzter gespeicherter Stand
         try:
@@ -1840,6 +1976,7 @@ routes = [
     Route("/p/{pf:str}", platform_page),
     Route("/erfolge", achievements_page),
     Route("/ausgeblendet", hidden_page),
+    Route("/hinzufuegen", add_page),
     Route("/passkey/{step:str}", passkey_api, methods=["POST"]),
     Route("/collect", collect_now, methods=["POST"]),
     Route("/duco/reset", duco_reset, methods=["POST"]),
@@ -1860,6 +1997,7 @@ routes = [
     Route("/api/duco", api_duco),
     Route("/api/pcs/{aid:str}", api_pc),
     Route("/pc/{aid:str}", pc_page),
+    Route("/static/plattformen.css", platform_css),
     # Hintergrund-Videos/-Bilder ohne GZip (sonst klappen Teil-Anfragen für Videos nicht, v. a. in Safari)
     Mount("/static/walls", StaticFiles(directory=str(BASE.parent / "walls")), name="walls"),
     Mount("/static", GZipMiddleware(StaticFiles(directory=str(BASE / "static")), minimum_size=800), name="static"),

@@ -23,9 +23,19 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      # Solange GitHub Pages nicht eingeschaltet ist (Settings → Pages → Source: „GitHub Actions“), gibt es nichts zu veröffentlichen
+      - id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" > /dev/null 2>&1; then echo "an=ja" >> "$GITHUB_OUTPUT"
+          else echo "::notice::GitHub Pages ist noch nicht eingeschaltet, die Webseite wurde nicht veröffentlicht."; fi
+      - if: steps.pages.outputs.an == 'ja'
+        uses: actions/configure-pages@v5
+      - if: steps.pages.outputs.an == 'ja'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      - id: deployment
+      - if: steps.pages.outputs.an == 'ja'
+        id: deployment
         uses: actions/deploy-pages@v4

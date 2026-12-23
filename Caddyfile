@@ -21,8 +21,14 @@ https://{$EW_IP} {
 		X-Robots-Tag "noindex, nofollow"
 	}
 
-	# Große Anfragen schon am Eingang abweisen
-	request_body {
+	# Große Anfragen schon am Eingang abweisen. Nur ein eigenes Hintergrundfoto und ein Backup zum Wiederherstellen
+	# dürfen größer sein – deren Größe prüft EarnWatch selbst noch einmal.
+	@upload path /settings/wallpaper /setup/import
+	@sonst not path /settings/wallpaper /setup/import
+	request_body @upload {
+		max_size 31MB
+	}
+	request_body @sonst {
 		max_size 64KB
 	}
 

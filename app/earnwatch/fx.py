@@ -7,7 +7,7 @@ import re
 import time
 
 from . import charts, db
-from .collectors import CollectError, _opener, _request
+from .fetch import CollectError, _opener, _request
 
 log = logging.getLogger("earnwatch.fx")
 ECB_URL = "https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml"

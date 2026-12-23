@@ -267,6 +267,37 @@ def set_hidden(platform: str, hidden: bool) -> None:
     set_setting("hidden_platforms", json.dumps(sorted(h)))
 
 
+def added_platforms() -> set[str]:
+    """Plattformen, die der Nutzer unter „Plattform hinzufügen“ angehakt hat."""
+    import json
+    try:
+        d = json.loads(get_setting("added_platforms", "[]") or "[]")
+        return {x for x in d if isinstance(x, str)} if isinstance(d, list) else set()
+    except (ValueError, TypeError):
+        return set()
+
+
+def set_added(platform: str, added: bool) -> None:
+    import json
+    a = added_platforms()
+    (a.add if added else a.discard)(platform)
+    set_setting("added_platforms", json.dumps(sorted(a)))
+
+
+def platforms_with_data() -> set[str]:
+    """Plattformen mit mindestens einem Messwert – springt im Index von Name zu Name, liest also nicht alle Werte."""
+    with conn() as c:
+        rows = c.execute("WITH RECURSIVE p(x) AS (SELECT MIN(platform) FROM snapshots UNION ALL "
+                         "SELECT (SELECT MIN(platform) FROM snapshots WHERE platform > x) FROM p WHERE x IS NOT NULL) "
+                         "SELECT x FROM p WHERE x IS NOT NULL").fetchall()
+    return {r["x"] for r in rows}
+
+
+def shown_platforms() -> set[str]:
+    """Was EarnWatch anzeigt: angehakt, eingerichtet oder mit Messwerten – und nicht ausgeblendet."""
+    return (added_platforms() | set(configured_platforms()) | platforms_with_data()) - hidden_platforms()
+
+
 def configured_platforms(include_hidden: bool = False) -> dict[str, int]:
     if is_mirror():   # im Spiegel kommen die eingerichteten Plattformen von der Quelle
         import json
@@ -352,6 +383,13 @@ def get_setting(key: str, default: str) -> str:
     with conn() as c:
         row = c.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
     return row["value"] if row else default
+
+
+def settings_with(prefix: str) -> dict[str, str]:
+    """Alle Einstellungen, deren Name so anfängt (z. B. „info_“) – in einem Rutsch, Schlüssel ohne den Anfang."""
+    with conn() as c:
+        rows = c.execute("SELECT key, value FROM settings WHERE key >= ? AND key < ?", (prefix, prefix[:-1] + chr(ord(prefix[-1]) + 1))).fetchall()
+    return {r["key"][len(prefix):]: r["value"] for r in rows}
 
 
 def set_setting(key: str, value: str) -> None:

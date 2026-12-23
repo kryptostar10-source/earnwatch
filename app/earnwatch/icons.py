@@ -21,7 +21,8 @@ import urllib.request
 from html.parser import HTMLParser
 
 from . import config, db
-from .collectors import PLATFORMS, UA
+from .collectors import PLATFORMS
+from .fetch import UA
 
 log = logging.getLogger("earnwatch")
 ICON_DIR = config.DATA_DIR / "icons"
@@ -160,11 +161,11 @@ def fetch(pf: str) -> str | None:
 
 
 def refresh(force: bool = False) -> int:
-    """Holt fehlende/alte Symbole der eingerichteten Plattformen. Läuft im Hintergrund."""
+    """Holt fehlende/alte Symbole der hinzugefügten Plattformen. Läuft im Hintergrund."""
     n = 0
     now = int(time.time())
-    for pf in db.configured_platforms():
-        if pf not in PLATFORMS or not PF_RE.match(pf):
+    for pf in db.shown_platforms():
+        if pf not in PLATFORMS or not PF_RE.match(pf) or PLATFORMS[pf].get("no_icon"):
             continue
         state = db.get_setting(f"icon_{pf}", "")
         kind, ts, tried = (state.split("|") + ["", "0", "0"])[:3]

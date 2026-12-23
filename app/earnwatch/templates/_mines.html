@@ -1,0 +1,21 @@
+{# Karten „Crypto-Mining“ und „GPU-Mining“ (Daten aus mining.py) – es gibt sie nur, solange etwas läuft #}
+{% macro num(n) %}{{ '{:,}'.format(n or 0)|replace(',', '.') }}{% endmacro %}
+{% macro minecard(m, kind) %}
+<section class="card sm minecard" data-kind="{{ kind }}">
+  <div class="cardhead"><h2>{{ m.title }}</h2><span class="muted small">
+    {%- if m.mine %}{{ m.on }} Miner online{% elif m.gpus %}{{ m.rented }} von {{ m.gpus }} GPUs vermietet{% endif %}
+    {%- if m.today > 0 %}{{ ' · ' if m.mine or m.gpus }}heute +{{ money(m.today) }}{% endif %}</span></div>
+  {% for r in m.rows %}{% set p = r.p %}{% set duco = p.id == 'duinocoin' %}
+  <a class="mrow" href="/p/{{ p.id }}"{% if duco %} data-duco{% endif %}>
+    <span class="badge" data-pf="{{ p.id }}">{{ p.short }}</span>
+    <span class="mname"><b>{{ p.name }}</b>
+      <span class="muted small"><i class="mdot{% if not r.idle and (r.on or not r.known) %} on{% endif %}"></i>
+        {%- if r.idle %}zuletzt vor {{ (r.idle / 3600)|round|int }} Std{% elif r.known %}{{ r.on }}{% if r.all > r.on %} / {{ r.all }}{% endif %} online{% else %}{{ 'vermietet' if r.rented else 'läuft' }}{% endif %}</span>
+      {%- if r.shares is not none %}<span class="muted small mshares">✓ <span data-d="today">{{ num(r.shares) }}</span> Shares heute<span class="mstot">Σ <span data-d="total">{{ num(r.stotal) }}</span> gesamt</span></span>{% endif %}</span>
+    <span class="mhash">{% if r.rent %}<b>{{ r.rented ~ ' / ' ~ r.gpus if r.gpus else '–' }}</b><span class="muted small"{% if r.model %} title="{{ r.model }}"{% endif %}>{{ 'GPUs vermietet' if r.gpus else 'GPU' }}</span>
+      {%- else %}<b{% if duco %} data-d="hr"{% endif %}>{{ hashfmt(r.hr) if r.hr is not none else '–' }}</b>{% if r.shares is not none %}<span class="muted small">✓ <span data-d="today">{{ num(r.shares) }}</span> Shares heute</span><span class="muted small">Σ <span data-d="total">{{ num(r.stotal) }}</span> gesamt</span>{% else %}<span class="muted small">Hashrate</span>{% endif %}{% endif %}</span>
+    <span class="mbal"><b>{{ amount(p.balance, p.unit) }}</b><span class="muted small">{% if p.fac and p.unit != 'USD' %}≈ {{ money((p.balance or 0) * p.fac) }}{% else %}Guthaben{% endif %}</span></span>
+  </a>
+  {% endfor %}
+</section>
+{% endmacro %}

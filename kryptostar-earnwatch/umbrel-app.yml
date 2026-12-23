@@ -4,21 +4,22 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.19.9"
+version: "1.20.0"
 port: 3925
 path: ""
 dependencies: []
 defaultUsername: ""
 defaultPassword: ""
 description: >-
-  EarnWatch tracks your balances on Honeygain (incl. JumpTask), EarnApp, Grass, Bytelixir,
-  Pawns.app, Earn.fm, Wipter and Duino-Coin and shows what you earn today, this week,
-  this month and this year.
+  EarnWatch tracks your balances on 63 platforms - bandwidth sharing (Honeygain, EarnApp,
+  Earn.fm, Storj ...), browser apps and nodes (Grass, Bytelixir ...), GPU rental (Vast.ai,
+  Salad ...) and mining pools (Duino-Coin, unMineable, Kryptex ...) - and shows what you
+  earn today, this week, this month and this year.
 
 
   Features: charts by day/week/month/year, a page for every platform, devices online,
-  payout detection, "your year" calendar, achievements, four styles (Liquid Glass, Dot,
-  Frost, Peach), light/dark mode, euro conversion, phone notifications via ntfy or Telegram,
+  payout detection, a monthly forecast, "your year" calendar, achievements, six styles
+  (Liquid Glass, Dot, Frost, Peach, Folio, Desktop), light/dark mode, euro conversion, phone notifications via ntfy or Telegram,
   an iPhone widget and two-factor login.
 
 
@@ -34,4 +35,6 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-desktop.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-iphone.jpg
 releaseNotes: >-
-  EarnWatch is now licensed under the GNU AGPL-3.0-or-later. A source-code link was added at the bottom of the settings page.
+  50 more platforms: pick them with a tick under "Plattform hinzufügen" (search, four groups).
+  New forecast with range and next payouts, cards for crypto mining and GPUs that are only shown
+  while something is running, and updated security packages.

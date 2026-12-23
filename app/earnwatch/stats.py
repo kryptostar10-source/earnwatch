@@ -4,9 +4,10 @@ from __future__ import annotations
 import datetime as dt
 import json
 from collections import defaultdict
+from functools import lru_cache
 from zoneinfo import ZoneInfo
 
-from . import config, db
+from . import config, db, forecast
 from .collectors import PLATFORMS
 
 try:
@@ -17,18 +18,33 @@ except Exception:  # pragma: no cover
 MONTHS = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"]
 
 
+@lru_cache(maxsize=100_000)
+def _day_of_quarter(q: int) -> dt.date:
+    return dt.datetime.fromtimestamp(q * 900, TZ).date()
+
+
 def day_of(ts: int) -> dt.date:
-    return dt.datetime.fromtimestamp(ts, TZ).date()
+    """Kalendertag eines Zeitpunkts. Innerhalb einer Viertelstunde ist er in jeder Zeitzone gleich, darum reicht einmal rechnen."""
+    return _day_of_quarter(int(ts) // 900)
 
 
-def usd_factor(pf: str) -> float | None:
+def _info(raw: str | None) -> dict:
+    """Zusatzangaben aus dem letzten Abruf (Miner, Hashrate, Auszahlungsgrenze …)."""
+    try:
+        v = json.loads(raw or "{}")
+        return v if isinstance(v, dict) else {}
+    except ValueError:
+        return {}
+
+
+def usd_factor(pf: str, price: str | None) -> float | None:
     """Umrechnung Einheit -> USD (None = kein Geldwert, z. B. Grass-Punkte)."""
     mode = PLATFORMS[pf]["usd"]
     if mode is True:
         return 1.0
     if mode == "price":
         try:
-            p = float(db.get_setting(f"price_{pf}", "0"))
+            p = float(price or 0)
             return p if p > 0 else None
         except ValueError:
             return None
@@ -68,30 +84,39 @@ def buckets(view: str, today: dt.date, first: dt.date | None):
     return out
 
 
-def _is_payout(before: float, after: float, min_payout: float) -> bool:
+def _threshold(meta: dict, info: dict) -> float:
+    """Auszahlungsgrenze in der Einheit der Plattform – fest oder, je nach Coin und Konto, aus dem letzten Abruf."""
+    if meta.get("min_payout"):
+        return meta["min_payout"]
+    v = info.get("threshold")
+    return float(v) if isinstance(v, (int, float)) and v > 0 else 0.0
+
+
+def _is_payout(before: float, after: float, min_payout: float, least: float = 0.5) -> bool:
     """Ist ein gesunkener Kontostand eine echte Auszahlung – oder nur eine kleine Korrektur?
 
     Auszahlung, wenn
-      - fast das ganze Guthaben weg ist (danach höchstens 35 % übrig, mindestens 0,50 weniger), oder
+      - fast das ganze Guthaben weg ist (danach höchstens 35 % übrig, mindestens 0,50 weniger – bei Coins wie Bitcoin,
+        wo schon Bruchteile viel sind, die halbe Auszahlungsgrenze, siehe least), oder
       - mindestens ~90 % der Auszahlungsgrenze der Plattform abgebucht wurden.
     Alles andere (ein paar Cent weniger) ist eine Korrektur des Anbieters.
     """
     drop = before - after
-    if drop <= 0.005:
+    if drop <= least / 100:
         return False
-    if after <= before * 0.35 and drop >= 0.5:
+    if after <= before * 0.35 and drop >= least:
         return True
     return bool(min_payout) and drop >= min_payout * 0.9
 
 
-def _is_reversal(pay: dict, b0: float, t1: int, b1: float) -> bool:
+def _is_reversal(pay: dict, b0: float, t1: int, b1: float, least: float = 0.5) -> bool:
     """Steigt der Stand innerhalb von 7 Tagen wieder auf (fast) den Wert vor der Auszahlung?"""
     before, after = pay["before"], pay["after"]
     if t1 - pay["ts"] > 7 * 86400:
         return False
     if b0 > after + (before - after) * 0.5:      # Stand war gar nicht mehr unten
         return False
-    return abs(b1 - before) <= max(0.10, before * 0.05)
+    return abs(b1 - before) <= max(least / 5, before * 0.05)
 
 
 def balance_history(platforms: list[dict], by_pf: dict, stand: dict, imported: dict,
@@ -127,53 +152,53 @@ def balance_history(platforms: list[dict], by_pf: dict, stand: dict, imported: d
 def compute(view: str = "day", period: str = "week") -> dict:
     rows = db.snapshots()
     hidden = db.hidden_platforms()   # ausgeblendete Plattformen tauchen nirgends auf
-    factors = {pf: usd_factor(pf) for pf in PLATFORMS}   # einmal nachlesen, nicht für jeden Messwert neu
+    prices, raw_infos, expiry = db.settings_with("price_"), db.settings_with("info_"), db.settings_with("cred_exp_")
+    factors = {pf: usd_factor(pf, prices.get(pf)) for pf in PLATFORMS}
     by_pf: dict[str, list] = defaultdict(list)
     for r in rows:
         if r["platform"] not in hidden:
             by_pf[r["platform"]].append((r["ts"], r["balance"]))
 
-    today = dt.datetime.now(TZ).date()
+    clock = dt.datetime.now(TZ)
+    today = clock.date()
+    infos = {pf: _info(raw_infos.get(pf)) for pf in PLATFORMS if pf not in hidden}
     daily: dict[str, dict[dt.date, float]] = {}
     payouts: list[dict] = []
     stand: dict[str, dict[dt.date, float]] = {}   # letzter Kontostand jedes Tages (für den Guthaben-Verlauf)
     first_day = None
     for pf, pts in by_pf.items():
-        on_drop = PLATFORMS.get(pf, {}).get("on_drop", "payout")
-        min_pay = PLATFORMS.get(pf, {}).get("min_payout") or 0
-        if pf == "unmineable":   # Grenze hängt vom gewählten Coin ab -> aus dem letzten Abruf
-            try:
-                min_pay = float(json.loads(db.get_setting("info_unmineable", "{}")).get("threshold") or 0)
-            except (ValueError, TypeError, AttributeError):
-                min_pay = 0
+        meta = PLATFORMS.get(pf, {})
+        on_drop = meta.get("on_drop", "payout")
+        min_pay = _threshold(meta, infos.get(pf, {}))
+        least = min(0.5, min_pay / 2) if min_pay and meta.get("usd") is not True else 0.5
         d = defaultdict(float)
         st = stand[pf] = {day_of(pts[0][0]): pts[0][1]}
         last_pay = None   # letzte erkannte Auszahlung dieser Plattform (für Rücksprünge)
         for (t0, b0), (t1, b1) in zip(pts, pts[1:]):
-            delta = b1 - b0
+            delta, day = b1 - b0, day_of(t1)
             if delta >= 0:
-                if last_pay and _is_reversal(last_pay, b0, t1, b1):
+                if last_pay and _is_reversal(last_pay, b0, t1, b1, least):
                     # Stand springt zurück auf den Wert vor der „Auszahlung“ (z. B. Auszahlung erst in Bearbeitung,
                     # abgelehnt oder kurz falscher Wert vom Anbieter) → war keine Auszahlung, Rücksprung ist kein Verdienst.
                     payouts.remove(last_pay["entry"])
-                    d[day_of(t1)] += (b1 - last_pay["before"]) - (b0 - last_pay["after"])
+                    d[day] += (b1 - last_pay["before"]) - (b0 - last_pay["after"])
                     for k in st:   # auch im Verlauf keine Delle zeigen
                         if k >= day_of(last_pay["ts"]):
                             st[k] += last_pay["before"] - last_pay["after"]
                     last_pay = None
                 else:
-                    d[day_of(t1)] += delta
+                    d[day] += delta
             elif on_drop == "reset":
-                d[day_of(t1)] += max(b1, 0)   # neue Epoche: Stand beginnt wieder bei 0
-            elif _is_payout(b0, b1, min_pay):
+                d[day] += max(b1, 0)   # neue Epoche: Stand beginnt wieder bei 0
+            elif _is_payout(b0, b1, min_pay, least):
                 entry = {"platform": pf, "ts": t1, "amount": -delta}
                 payouts.append(entry)
                 last_pay = {"entry": entry, "before": b0, "after": b1, "ts": t1}
             else:
                 # Kleine Korrektur des Anbieters (z. B. EarnApp verrechnet Traffic nach) – keine Auszahlung.
                 # Als Minus am selben Tag verbuchen, sonst würde das Geld beim Wiederanstieg doppelt zählen.
-                d[day_of(t1)] += delta
-            st[day_of(t1)] = b1
+                d[day] += delta
+            st[day] = b1
         daily[pf] = d
         if pts:
             fd = day_of(pts[0][0])
@@ -235,16 +260,19 @@ def compute(view: str = "day", period: str = "week") -> dict:
     elapsed = {"today": 1, "week": today.weekday() + 1, "month": today.day,
                "year": today.timetuple().tm_yday}
 
-    configured = db.configured_platforms()
+    configured, added = db.configured_platforms(), db.added_platforms()
+    frac = (clock.hour * 60 + clock.minute) / 1440   # so viel vom heutigen Tag ist vorbei
     runs = db.last_runs()
     platforms = []
     totals = {k: 0.0 for k in ("balance", "today", "week", "month", "year", "all", "forecast", "paid_out",
                                "prev_today", "prev_week", "prev_month", "prev_year")}
     for pf, meta in PLATFORMS.items():
-        if pf in hidden:
-            continue
         pts = by_pf.get(pf, [])
+        if pf in hidden or not (pts or pf in added or pf in configured):   # nur was hinzugefügt wurde
+            continue
         fac = factors[pf]
+        info = infos[pf]
+        min_pay = _threshold(meta, info)
         bal = pts[-1][1] if pts else None
         p = {
             "id": pf, "cat": meta.get("cat", "bandwidth"), "name": meta["name"], "color": meta["color"], "unit": meta["unit"], "short": meta["short"],
@@ -253,7 +281,8 @@ def compute(view: str = "day", period: str = "week") -> dict:
                           or (bool(meta.get("manual")) and bool(pts)),
             "manual": bool(meta.get("manual")),
             "balance": bal, "last_ts": pts[-1][0] if pts else None,
-            "fac": fac, "run": runs.get(pf), "lifetime": bool(meta.get("lifetime")), "min_payout": meta["min_payout"],
+            "fac": fac, "run": runs.get(pf), "lifetime": bool(meta.get("lifetime")), "min_payout": min_pay or None,
+            "lifetime_text": meta.get("lifetime_text", "An JumpTask gesendet"), "info": info,
             "all": sum(daily.get(pf, {}).values()),
             "paid_out": sum(x["amount"] for x in payouts if x["platform"] == pf),
         }
@@ -263,19 +292,17 @@ def compute(view: str = "day", period: str = "week") -> dict:
             p["prev_" + k] = period_sum(pf, s, e)
         p["sel"] = p.get(period, 0.0)
         p["spark"] = [daily.get(pf, {}).get(today - dt.timedelta(days=i), 0.0) for i in range(13, -1, -1)]
-        p["forecast"] = p["d7"] / 7 * 30
-        p["progress"] = min(1.0, (bal or 0) / meta["min_payout"]) if meta["min_payout"] else None
+        p["fc"] = forecast.platform(p, daily.get(pf, {}), list(stand.get(pf, {})), today, frac,
+                                    (clock.timestamp() - pts[0][0]) / 86400 if pts else 0.0) if p["configured"] else None
+        p["forecast"] = p["fc"]["month"] if p["fc"] else p["month"]
+        p["progress"] = min(1.0, (bal or 0) / min_pay) if min_pay else None
         try:
-            exp = int(db.get_setting(f"cred_exp_{pf}", "") or 0)
+            exp = int(expiry.get(pf) or 0)
         except ValueError:
             exp = 0
-        p["exp_days"] = (exp - dt.datetime.now().timestamp()) / 86400 if exp and pf in configured else None
-        try:
-            p["info"] = json.loads(db.get_setting(f"info_{pf}", "{}"))
-            if meta["unit"] == "COIN":   # Einheit = gewählter Coin (unMineable)
-                p["unit"] = str(p["info"].get("coin") or "COIN")[:12]
-        except ValueError:
-            p["info"] = {}
+        p["exp_days"] = (exp - clock.timestamp()) / 86400 if exp and pf in configured else None
+        if meta["unit"] == "COIN":   # Einheit = gewählter Coin (unMineable)
+            p["unit"] = str(info.get("coin") or "COIN")[:12]
         if fac is not None and p["configured"]:
             if not meta.get("lifetime"):  # JumpTask: Summe aller Einnahmen, kein Guthaben
                 totals["balance"] += (bal or 0) * fac
@@ -320,11 +347,6 @@ def compute(view: str = "day", period: str = "week") -> dict:
                          if v > 0 and pf in names), key=lambda x: -x[2])[:6],
     }
 
-    since = today - dt.timedelta(days=90)
-    balance_series = {
-        pf: [(t, b * factors[pf]) for t, b in pts if day_of(t) >= since]
-        for pf, pts in by_pf.items() if factors.get(pf) is not None
-    }
     payouts.sort(key=lambda x: x["ts"], reverse=True)
 
     # Kalender-Heatmap: Einnahmen je Tag (USD) über ein Jahr + Serien
@@ -373,6 +395,7 @@ def compute(view: str = "day", period: str = "week") -> dict:
         "period": period,
         "heat": heat_days, "streaks": streaks(heat_days, first_day),
         "devices": dev,
+        "forecast": forecast.total(platforms, heat_days, today, frac, first_day),
         "growth": growth,
         "avg_day": cur / elapsed[period],
         "share": share,
@@ -381,7 +404,6 @@ def compute(view: str = "day", period: str = "week") -> dict:
         "platforms": platforms,
         "chart": chart,
         "chart_sum": chart_sum,
-        "balance_series": balance_series,
         "history": history,            # [(Tag, Guthaben am Tagesende)]
         "history_paid": history_paid,  # {Tag: [(Plattform, Betrag)]}
         "payouts": payouts[:25],

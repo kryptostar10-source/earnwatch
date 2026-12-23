@@ -2,9 +2,10 @@
 // Sonst lädt jeder Klick alles neu – auch das Hintergrundbild oder -Video, das dann wieder von vorne beginnt. Gibt es
 // so einen Hintergrund, holt dieses Skript die neue Seite selbst und tauscht alles andere aus. Passt etwas nicht
 // zusammen (anderes Aussehen, neue Version, abgemeldet, Fehler), lädt der Browser die Seite ganz normal.
+// Ohne Hintergrundbild macht es nur eins: die Seite erneuern, solange ein Abruf läuft (siehe done).
 (function () {
   "use strict";
-  var PAGES = /^\/(p\/[\w-]+|pc\/[a-f0-9]+|settings|erfolge|ausgeblendet|hintergrund)?$/;
+  var PAGES = /^\/(p\/[\w-]+|pc\/[a-f0-9]+|settings|erfolge|ausgeblendet|hinzufuegen|hintergrund)?$/;
   var FORMS = /^\/(collect|duco\/reset|settings\/\w+)$/;
   // laden immer normal: neues Aussehen, Downloads, Passwort und Seiten mit einmalig gezeigtem Schlüssel
   var NORMAL = /^\/settings\/(general|wallpaper|backup|password|widget|agent_add|mirror_\w+)$/;
@@ -114,13 +115,22 @@
       })
       .catch(function () { if (me === job) load(url); });
   }
+  // Steht im Formular, in dem man gerade ist, schon etwas Eingetipptes?
+  function typing() {
+    var f = document.activeElement && document.activeElement.form;
+    return !!f && [].some.call(f.elements, function (e) {
+      return /^(text|search|email|password|number|url|tel|textarea)$/.test(e.type) && e.value !== e.defaultValue;
+    });
+  }
   function done() {
     job = null;
     wait(false);
-    // Läuft gerade ein Abruf, erneuert sich die Seite alle 4 Sekunden, bis er fertig ist
+    // Läuft gerade ein Abruf, erneuert sich die Seite alle 4 Sekunden, bis er fertig ist – aber nicht mitten beim Eintippen
     clearTimeout(timer);
     if (document.querySelector(".flash.busy")) {
-      timer = setTimeout(function () { if (playing()) visit(new URL(location.href)); else location.reload(); }, 4000);
+      timer = setTimeout(function () {
+        if (typing()) done(); else if (playing()) visit(new URL(location.href)); else location.reload();
+      }, 4000);
     }
   }
 

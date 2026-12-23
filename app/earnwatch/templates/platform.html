@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "_devices.html" import devchip %}
 {% from "_heat.html" import heatcard %}
+{% from "_setup.html" import setupform, setuphelp %}
 {% block title %}{{ p.name }} · EarnWatch{% endblock %}
 {% block content %}
 {% set plabels = {'today':'Heute','week':'Woche','month':'Monat','year':'Jahr'} %}
@@ -23,19 +24,22 @@
       <div class="date">{% if x.since %}Daten seit {{ x.since.strftime('%d.%m.%Y') }} · {{ x.measurements }} Messwerte{% else %}Noch keine Daten{% endif %}</div>
       <h1>{{ p.name }}</h1>
     </div>
-    {% if not p.configured %}<span class="pill dim">aus</span>
+    {% if fresh %}<span class="pill dim">neu</span>
+    {% elif not p.configured %}<span class="pill dim">aus</span>
     {% elif p.run and not p.run.ok %}<span class="pill err">Fehler</span>
     {% elif p.manual %}<span class="pill warn">manuell</span>
     {% else %}<span class="pill ok">aktiv</span>{% endif %}
     {% if p.configured %}{{ devchip(p.info, true) }}{% endif %}
   </div>
   <div class="pagehead-actions">
+    {% if not fresh %}
     <nav class="seg" aria-label="Zeitraum">
       {% for k in ['today','week','month','year'] %}
       <a href="{{ q(k, view) }}" {% if period == k %}aria-current="page"{% endif %}>{{ plabels[k] }}</a>
       {% endfor %}
     </nav>
-    {% if p.configured and not p.manual %}
+    {% endif %}
+    {% if p.configured and not p.manual and not fresh %}
     <form method="post" action="/collect">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/p/{{ p.id }}">
       <button class="btn primary" {% if collecting %}disabled{% endif %}>
@@ -49,9 +53,25 @@
 
 {% if p.run and not p.run.ok and p.configured %}<div class="flash err" role="status">Letzter Abruf fehlgeschlagen: {{ p.run.message }}</div>{% endif %}
 
+{% if fresh %}{# gerade hinzugefügt: erst einrichten, Diagramme gibt es danach #}
+<div class="grid2 freshgrid">
+<section class="card sm setcard freshcard">
+  <h2>{{ 'Ersten Stand eintragen' if p.manual else p.name ~ ' einrichten' }}</h2>
+  {% if status.mirror %}<p class="muted">Das ist ein Nur-Lese-Spiegel – Zugänge bitte im Original eintragen.</p>
+  {% else %}{{ setupform(p.id, meta, p.configured, csrf, 'detail' if p.manual else 'page') }}{% endif %}
+</section>
+<section class="card sm setcard freshinfo">
+  <h2>{{ 'So geht es' if meta.howto else 'Gut zu wissen' }}</h2>
+  <p>{{ meta.text }}</p>
+  {{ setuphelp(meta) }}
+  <form method="post" action="/settings/platform" class="hideform"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="platform" value="{{ p.id }}"><input type="hidden" name="on" value="0">
+    <button class="btn sm">Wieder entfernen</button></form>
+</section>
+</div>
+{% else %}
 <section class="hero">
   <div class="pfhero" data-pf="{{ p.id }}">
-    <div class="top"><span>{% if p.lifetime %}An JumpTask gesendet{% else %}Guthaben{% endif %}</span><span class="tag">{{ p.unit }}</span></div>
+    <div class="top"><span>{{ p.lifetime_text if p.lifetime else 'Guthaben' }}</span><span class="tag">{{ p.unit }}</span></div>
     <div>
       <div class="big">{{ amount(p.balance, p.unit) }}</div>
       {% if p.unit != 'USD' and p.fac and p.balance is not none %}<div class="eur">≈ {{ money(p.balance * p.fac) }}</div>{% endif %}
@@ -59,7 +79,7 @@
     {% if p.progress is not none and p.info.modus != 'JumpTask' %}
     <div class="goal">
       <progress max="1" value="{{ p.progress }}" aria-label="Fortschritt bis zur Auszahlung"></progress>
-      <span class="small">{{ '%d'|format(p.progress*100) }} % bis zur Auszahlung ({{ money(p.min_payout) }}){% if p.progress < 1 and x.avg > 0 and p.fac %} · noch ca. {{ ((p.min_payout - (p.balance or 0)) / (p.d7 / 7) if p.d7 > 0 else 0)|round(0, 'ceil')|int }} Tage{% endif %}</span>
+      <span class="small">{{ '%d'|format(p.progress*100) }} % bis zur Auszahlung ({{ limit(p.min_payout, p.unit) }}){% if p.fc and p.fc.payout %} · {{ p.fc.payout|bald }}{% endif %}</span>
     </div>
     {% else %}
     <div class="small pfhero-note">{{ p.last_ts|ago if p.last_ts else 'noch kein Messwert' }} aktualisiert</div>
@@ -80,7 +100,7 @@
     </div>
     <div class="minis">
       <div class="mini"><span>Ø pro Tag (7 T.)</span><b>{{ amount(p.d7 / 7, p.unit) }}</b></div>
-      <div class="mini"><span>Prognose Monat</span><b>{{ amount(p.forecast, p.unit) }}</b></div>
+      <div class="mini"{% if p.fc %} title="Meist zwischen {{ amount(p.fc.lo, p.unit) }} und {{ amount(p.fc.hi, p.unit) }}"{% endif %}><span>Prognose {{ month_name }}</span><b>{{ amount(p.forecast, p.unit) if p.fc else '–' }}</b></div>
       <div class="mini"><span>Ausgezahlt</span><b>{{ amount(p.paid_out, p.unit) }}</b></div>
     </div>
   </div>
@@ -140,7 +160,7 @@
 
 {% if x.since %}{{ heatcard(heat_svg, x.streaks, p.id) }}{% endif %}
 
-{% if miners_svg %}{% if p.id in ('digibyte', 'unmineable', 'duinocoin') %}<div class="grid2 minergrid">{% endif %}
+{% if miners_svg and own_pool %}<div class="grid2 minergrid">
 <section class="card sm">
   <div class="cardhead"><h2>Miner</h2><span class="pill {{ 'dgb' if p.id == 'digibyte' else 'unm' if p.id == 'unmineable' else 'duco' }}">{{ p.info.miner|default(0) }}{% if p.info.geraete is defined and p.id in ('digibyte', 'unmineable') %} / {{ p.info.geraete }}{% endif %} online</span></div>
   <p class="minerhead"><b class="mono">{{ hashfmt(p.info.hashrate) }}</b> <span class="muted small">gesamt</span></p>
@@ -183,6 +203,25 @@
 </section>
 {% endif %}
 {% if p.id == 'duinocoin' %}</div>{% endif %}
+{% endif %}
+{% if p.info.gpus %}
+<section class="card sm gpucard">
+  <div class="cardhead"><h2>GPUs</h2><span class="pill {{ 'ok' if p.info.gpus_rented else 'dim' }}">{{ p.info.gpus_rented|default(0) }} von {{ p.info.gpus }} vermietet</span></div>
+  <span class="pcbar gpubar"><i class="w{{ ([(p.info.gpus_rented|default(0)) / p.info.gpus * 100, 100]|min / 5)|round|int * 5 }}" data-pf="{{ p.id }}"></i></span>
+  {% if p.info.gpu_name %}<p class="muted small">{{ p.info.gpu_name }}</p>{% endif %}
+</section>
+{% elif p.cat == 'mining' and not own_pool and p.configured %}{% set i = p.info %}
+<div class="grid2 minergrid">
+  <section class="card sm poolcard">
+    <div class="cardhead"><h2>Pool</h2><a class="pill" href="{{ p.dashboard }}" target="_blank" rel="noopener noreferrer">{{ host }} ↗</a></div>
+    <dl class="poolstats">
+      <div><dt>Hashrate</dt><dd>{{ hashfmt(i.hashrate) }}</dd></div>
+      <div><dt>Miner online</dt><dd>{{ i.online ~ ' / ' ~ i.geraete if i.geraete else '–' }}</dd></div>
+      <div><dt>Letzter Share</dt><dd>{{ i.last_share|ago if i.last_share else '–' }}</dd></div>
+    </dl>
+  </section>
+  {% if miners_svg %}<section class="card sm"><div class="cardhead"><h2>Miner</h2></div>{{ miners_svg }}</section>{% endif %}
+</div>
 {% endif %}
 
 {% if p.id == 'grass' and p.info.diag is defined %}{% set g = p.info.diag %}
@@ -263,9 +302,10 @@
   <form method="post" action="/settings/{{ p.id }}" class="manual">
     <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="detail">
     <label class="sr-only" for="m-{{ p.id }}">Neuer Kontostand {{ p.name }}</label>
-    <input id="m-{{ p.id }}" name="balance" inputmode="decimal" placeholder="Stand in $" required>
+    <input id="m-{{ p.id }}" name="balance" inputmode="decimal" placeholder="Stand in {{ '$' if p.unit == 'USD' else p.unit }}" required>
     <button class="btn sm">Eintragen</button>
   </form>
+  <p class="hint">{{ meta.hint }}</p>
 </section>
 {% elif not p.configured %}
 <section class="card sm empty-state"><p>{{ p.name }} ist noch nicht eingerichtet. <a href="/settings#{{ p.id }}">Jetzt in den Einstellungen eintragen</a>.</p></section>
@@ -286,4 +326,5 @@
   </div>
   {% else %}<p class="muted small">Noch keine Auszahlung erkannt.</p>{% endif %}
 </section>
+{% endif %}
 {% endblock %}

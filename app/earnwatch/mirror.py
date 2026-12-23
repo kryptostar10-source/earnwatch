@@ -36,8 +36,8 @@ SNAP_BATCH = 100_000
 SKEW = 300
 # Anzeige-Einstellungen, die vom Original übernommen werden (keine Geheimnisse)
 SETTING_RE = re.compile(r"^(eur_rate|eur_rate_ts|containers|last_collect_ts|achievements|duino_rigs|interval_min|power_days|power_price"
-                        r"|price_[a-z0-9]{1,32}|info_[a-z0-9]{1,32}|cred_exp_[a-z0-9]{1,32})$")
-PF_RE = re.compile(r"^[a-z0-9]{1,32}$")
+                        r"|(?:price|info|cred_exp)_[a-z0-9][a-z0-9_]{0,31})$")
+PF_RE = re.compile(r"^[a-z0-9][a-z0-9_]{0,31}$")   # nie mit „_“ am Anfang: So heißen interne Einträge wie _notify
 
 _seen: dict[str, float] = {}
 _seen_lock = threading.Lock()

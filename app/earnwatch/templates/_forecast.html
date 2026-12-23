@@ -1,0 +1,29 @@
+{# Karte „Prognose“ (Daten aus forecast.py). Folio und Desktop zeigen sie oben neben der Plattform-Liste, die anderen Stile bei Strom und Mining #}
+{% macro forecastcard(fc, month_name) %}
+<section class="card sm fccard" aria-labelledby="fc-h">
+  <div class="cardhead"><h2 id="fc-h">Prognose {{ month_name }}</h2>{% if fc.change is not none %}<span class="pill {{ 'ok' if fc.change >= 0 else 'err' }}">{{ '▲' if fc.change >= 0 else '▼' }} {{ '%.0f'|format(fc.change|abs) }} % ggü. Vormonat</span>{% endif %}</div>
+  <div class="fcbody">
+  <div class="fcmain">
+    <div class="fctop">
+      <b class="fcbig">{{ money(fc.month) }}</b>
+      <p class="small muted">{{ money(fc.now) }} sind schon da, etwa {{ money(fc.month - fc.now) }} kommen bis zum {{ fc.end.day }}. noch dazu.{% if fc.hi - fc.lo > fc.month * 0.01 %} Meist landet es zwischen {{ money(fc.lo) }} und {{ money(fc.hi) }}.{% endif %}</p>
+    </div>
+    <div class="fcplot">{{ fc.svg }}</div>
+    <ul class="fclegend small muted" aria-hidden="true"><li class="k1">verdient</li><li class="k2">erwartet</li>{% if fc.prev %}<li class="k3">Vormonat</li>{% endif %}</ul>
+  </div>
+  <div class="fcmore">
+    <dl class="fcfacts">
+      <div><dt>Nächste 30 Tage</dt><dd>{{ money(fc.next30) }}</dd></div>
+      <div><dt>Pro Tag</dt><dd>{{ money(fc.per_day) }}</dd></div>
+      {% if fc.net is not none %}<div><dt>Monat nach Strom</dt><dd class="{{ 'good' if fc.net >= 0 else 'bad' }}">{{ money(fc.net) }}</dd></div>{% endif %}
+    </dl>
+    {% if fc.payouts %}
+    <h3 class="fcnext">Nächste Auszahlungen, geschätzt</h3>
+    <ul class="fcpay">{% for day, name, pf, need, unit, ready in fc.payouts[:4] %}
+      <li><a href="/p/{{ pf }}"><span class="dot" data-pf="{{ pf }}"></span><span class="fcname">{{ name }}</span><span class="muted small">{{ 'Grenze erreicht' if ready else day|wann }}</span><b>{{ limit(need, unit) }}</b></a></li>{% endfor %}
+    </ul>{% endif %}
+    {% if fc.still %}<p class="small muted fcstill">Seit mindestens zwei Tagen kommt nichts von {{ fc.still|join(', ') }}. Die Prognose rechnet das ein.</p>{% endif %}
+  </div>
+  </div>
+</section>
+{% endmacro %}

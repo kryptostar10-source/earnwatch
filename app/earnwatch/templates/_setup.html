@@ -1,0 +1,39 @@
+{# Formular einer Plattform zum Einrichten – in den Einstellungen und auf der Seite einer gerade hinzugefügten Plattform.
+   back: wohin nach dem Speichern („page“ = Seite der Plattform) #}
+{% macro setupform(pf, meta, configured, csrf, back='') %}
+    {% set acc = meta.account %}
+    {% if acc %}
+    <div class="acctabs">
+      <input type="radio" class="acc-r r-new" name="acc-{{ pf }}" id="acc-{{ pf }}-new" {% if not configured %}checked{% endif %}>
+      <input type="radio" class="acc-r r-login" name="acc-{{ pf }}" id="acc-{{ pf }}-login" {% if configured %}checked{% endif %}>
+      <div class="acc-bar">
+        <label for="acc-{{ pf }}-new" class="l-new">Neu bei {{ meta.name }}</label>
+        <label for="acc-{{ pf }}-login" class="l-login">Ich habe schon ein Konto</label>
+      </div>
+      <div class="acc-pane acc-new">
+        <a class="btn primary sm accbtn" href="{{ acc.signup }}" target="_blank" rel="noopener noreferrer">Konto erstellen ↗</a>
+        <ol class="accsteps">{% for s in acc.new_steps %}<li>{{ s }}</li>{% endfor %}</ol>
+      </div>
+      <div class="acc-pane acc-login">
+        <a class="btn sm accbtn" href="{{ acc.login }}" target="_blank" rel="noopener noreferrer">Bei {{ meta.name }} anmelden ↗</a>
+        <ol class="accsteps">{% for s in acc.login_steps %}<li>{{ s }}</li>{% endfor %}</ol>
+    {% endif %}
+    <form method="post" action="/settings/{{ pf }}" autocomplete="off">
+      <input type="hidden" name="csrf" value="{{ csrf }}">{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+      {% for f in meta.fields %}
+      <label>{{ f.label }}<input name="{{ f.key }}" type="{{ f.type }}" {% if meta.manual %}inputmode="decimal"{% endif %} {% if f.required %}required{% endif %} maxlength="16000" {% if f.type == 'password' %}autocomplete="new-password"{% endif %} spellcheck="false"{% if f.placeholder %} placeholder="{{ f.placeholder }}"{% endif %}></label>
+      {% endfor %}
+      <div class="actions">
+        <button class="btn primary sm">{{ 'Eintragen' if meta.manual else 'Speichern' }}</button>
+      </div>
+    </form>
+    {% if acc %}
+      </div>
+    </div>
+    {% endif %}
+{% endmacro %}
+{% macro setuphelp(meta) %}
+    {% if not meta.account %}<p class="hint">{{ meta.hint }}</p>{% endif %}
+    {% if meta.howto %}<ol class="howto">{% for st in meta.howto %}<li>{{ st }}</li>{% endfor %}</ol>{% endif %}
+    {% if meta.example %}<dl class="exbox">{% for lbl, val in meta.example %}<dt>{{ lbl }}</dt><dd class="mono">{{ val }}</dd>{% endfor %}</dl>{% endif %}
+{% endmacro %}

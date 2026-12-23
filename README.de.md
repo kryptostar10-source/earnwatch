@@ -7,7 +7,7 @@
 [![Docker-Image](https://img.shields.io/badge/docker-ghcr.io-2496ED?logo=docker&logoColor=white)](https://github.com/kryptostar10-source/earnwatch/pkgs/container/earnwatch)
 [![Umbrel](https://img.shields.io/badge/Umbrel-Community--App-5351FB)](#installation-auf-umbrel)
 ![Selbst gehostet](https://img.shields.io/badge/selbst%20gehostet-100%25-22c55e)
-![Plattformen](https://img.shields.io/badge/Plattformen-13-f59e0b)
+![Plattformen](https://img.shields.io/badge/Plattformen-63-f59e0b)
 
 🌐 **[Webseite](https://kryptostar10-source.github.io/earnwatch/)** · 🇩🇪 **Deutsch** · 🇬🇧 [English](README.md)
 
@@ -16,7 +16,7 @@
 </div>
 
 EarnWatch läuft auf deinem eigenen Heimserver (Proxmox, jeder Docker-Host oder Umbrel), fragt deine Kontostände bei
-Bandbreiten-Apps und Mining-Pools ab und zeigt dir, was du **heute, diese Woche, diesen Monat und dieses Jahr**
+Bandbreiten-Apps, GPU-Marktplätzen und Mining-Pools ab und zeigt dir, was du **heute, diese Woche, diesen Monat und dieses Jahr**
 verdienst – am PC, auf dem iPhone und unterwegs über Tailscale. Deine Zugangsdaten verlassen nie deinen Server und
 werden verschlüsselt gespeichert.
 
@@ -31,11 +31,15 @@ werden verschlüsselt gespeichert.
 <td width="50%" valign="top">
 
 **💰 Einnahmen auf einen Blick**<br>
-Heute / Woche / Monat / Jahr, live mitlaufendes Guthaben, Monats-Prognose, gestapeltes Tagesdiagramm und
-Anteile je Plattform. Auszahlungen werden automatisch erkannt.
+Heute / Woche / Monat / Jahr, live mitlaufendes Guthaben, gestapeltes Tagesdiagramm und Anteile je Plattform.
+Auszahlungen werden automatisch erkannt. Die Prognose sagt, wo der Monat landet und wann die nächste Auszahlung kommt.
 
-**⛏️ Mining**<br>
-Duino-Coin, DigiByte (HMPool) und unMineable in einer kompakten Karte: Miner online, Hashrate, Guthaben.
+**🧩 63 Plattformen zur Auswahl**<br>
+Aussuchen, Häkchen setzen, fertig – mit Suche und vier Gruppen. 41 liest EarnWatch selbst ab, bei den übrigen trägst
+du den Stand ein.
+
+**⛏️ Mining und GPU**<br>
+Miner online, Hashrate und Guthaben je Pool, dazu vermietete Grafikkarten. Die Karten sind nur da, solange etwas läuft.
 
 **🖥️ Deine Rechner live**<br>
 Kleine Agenten für **Windows, Linux und Raspberry Pi** melden CPU, RAM, Netzwerk, Stromverbrauch und welche
@@ -73,39 +77,63 @@ Nur-Lese-Spiegel für einen zweiten Server, nächtliche Backups.
 3. [Installation auf Umbrel](#installation-auf-umbrel)
 4. [Installation Schritt für Schritt](#installation-schritt-für-schritt)
 5. [Erste Anmeldung](#erste-anmeldung)
-6. [Plattformen eintragen](#plattformen-eintragen)
-7. [Rechner überwachen](#rechner-überwachen)
-8. [Stil auswählen](#stil-auswählen)
-9. [Als Programm für Windows & Mac](#als-programm-für-windows--mac)
-10. [Aufs iPhone holen](#aufs-iphone-holen)
-11. [Von unterwegs über Tailscale](#von-unterwegs-über-tailscale)
-12. [Benachrichtigungen aufs Handy](#benachrichtigungen-aufs-handy)
-13. [Updates & Backups](#updates--backups)
-14. [Hilfe bei Problemen](#hilfe-bei-problemen)
-15. [Sicherheit](#sicherheit)
-16. [Aufbau des Projekts](#aufbau-des-projekts)
-17. [Lizenz](#lizenz)
+6. [Plattformen hinzufügen](#plattformen-hinzufügen)
+7. [Prognose, Mining und GPU](#prognose-mining-und-gpu)
+8. [Rechner überwachen](#rechner-überwachen)
+9. [Stil auswählen](#stil-auswählen)
+10. [Als Programm für Windows & Mac](#als-programm-für-windows--mac)
+11. [Aufs iPhone holen](#aufs-iphone-holen)
+12. [Von unterwegs über Tailscale](#von-unterwegs-über-tailscale)
+13. [Benachrichtigungen aufs Handy](#benachrichtigungen-aufs-handy)
+14. [Updates & Backups](#updates--backups)
+15. [Hilfe bei Problemen](#hilfe-bei-problemen)
+16. [Sicherheit](#sicherheit)
+17. [Aufbau des Projekts](#aufbau-des-projekts)
+18. [Lizenz](#lizenz)
 
 ---
 
 ## Unterstützte Plattformen
 
+**Diese 41 liest EarnWatch selbst ab:**
+
 | | Plattform | Was EarnWatch braucht |
 |---|---|---|
-| 🌐 | **Honeygain** (+ JumpTask) | E-Mail + Passwort |
-| 🌐 | **EarnApp** | Browser-Cookie `oauth-refresh-token` |
-| 🌐 | **Pawns.app** | E-Mail + Passwort |
-| 🌐 | **Earn.fm** | E-Mail + Passwort |
-| 🌐 | **Grass** | Token aus dem Browser |
-| 🌐 | **Bytelixir** | Browser-Cookie `remember_web_…` |
+| 🌐 | **Honeygain** (+ JumpTask), **Earn.fm**, **Repocket** | E-Mail + Passwort |
+| 🌐 | **Pawns.app** ¹ | E-Mail + Passwort |
 | 🌐 | **Bitping** | E-Mail + Passwort (oder Token) |
+| 🌐 | **EarnApp** | Browser-Cookie `oauth-refresh-token` |
 | 🌐 | **IdlePay** | Browser-Sitzung („Als cURL kopieren“) |
-| 🌐 | **Wipter** | Kontostand trägst du selbst ein |
+| 🌐 | **Traffmonetizer** | `authToken` aus dem Browser |
+| 🌐 | **PacketStream** | Browser-Cookie `auth` |
+| 🌐 | **ProxyRack** | API-Schlüssel |
+| 🌐 | **Storj** | IP-Adresse deines Nodes |
+| 🌐 | **MystNodes** | IP-Adresse und Passwort deines Nodes |
+| 🌐 | **Anyone Protocol** | Fingerabdruck des Relays |
+| 🧩 | **Grass** | Token aus dem Browser |
+| 🧩 | **Bytelixir** | Browser-Cookie `remember_web_…` |
+| 🧩 | **Theta Edge Node** | Nur Wallet-Adresse |
+| 🎮 | **Vast.ai**, **Clore.ai** | API-Schlüssel |
+| 🎮 | **Salad** | Browser-Cookie `auth` |
 | ⛏️ | **Duino-Coin** | Nur Benutzername |
-| ⛏️ | **DigiByte (HMPool)** | Nur Wallet-Adresse |
 | ⛏️ | **unMineable** | Coin + Wallet-Adresse |
+| ⛏️ | **DigiByte** (HMPool), **SupportXMR**, **XMRig** (MoneroOcean), **OCEAN**, **2Miners** (Ethereum Classic), **HeroMiners** (Kaspa), **SRBMiner** (Pearl) | Nur Wallet-Adresse |
+| ⛏️ | **Kryptex** mit zwölf Pools: Monero, Tari (RandomX und Cuckaroo29), Ethereum Classic, Ravencoin, Ergo, Conflux, Nexa, Pearl, Quai, Quantus, Xelis | Nur Wallet-Adresse |
 
-🌐 = Bandwidth Sharing · ⛏️ = Mining. Plattformen, die du nicht nutzt, lassen sich mit einem Klick **ausblenden**.
+**Bei diesen 22 trägst du den Stand selbst ein**, weil es keine brauchbare Schnittstelle gibt:
+
+- 🌐 ProxyLite, ProxyBase, ProxyBase Markets, URnetwork, Sia (hostd)
+- 🧩 Wipter, Bytebenefit, Dawn Internet, Deeper Network, eBesucher, Helium, Nodle, PassiveApp, Sentinel dVPN, Spide,
+  Teneo Protocol, Titan Network, UpRock
+- 🎮 Flux, Golem Network, io.net, Nosana
+
+🌐 = Bandwidth Sharing · 🧩 = Browser, Apps & Nodes · 🎮 = GPU-Leistung · ⛏️ = Crypto-Mining
+
+¹ Das Teilen der Internetleitung hat Pawns laut [eigener Webseite](https://pawns.app/llm-info) eingestellt. Umfragen und Spiele gibt es dort weiter.
+
+Welche Dienste zur Auswahl stehen, richtet sich nach der Liste der aktiven Dienste von
+[CashPilot](https://github.com/GeiserX/CashPilot). Die Abrufe und Texte in EarnWatch sind eigene.
+EarnWatch ist mit keiner dieser Plattformen verbunden.
 
 ---
 
@@ -140,7 +168,7 @@ EarnWatch gibt es auch als App für **umbrelOS**, über einen eigenen Community 
 4. EarnWatch auf dem Umbrel-Startbildschirm öffnen und dein Konto anlegen (kein Einrichtungs-Token nötig –
    Umbrels Login schützt die App schon).
 
-Weiter geht es mit [Plattformen eintragen](#plattformen-eintragen).
+Weiter geht es mit [Plattformen hinzufügen](#plattformen-hinzufügen).
 
 **Unterschiede zur Server-Version:** Updates und Backups übernimmt Umbrel. Die Earn-App-Container, die LAN-Sperre
 und der Container-Wächter sind nicht dabei (Earn-Apps, falls vorhanden, direkt aus dem Umbrel App Store installieren).
@@ -212,19 +240,27 @@ Den **Einrichtungs-Token** brauchst du gleich für die erste Anmeldung. Er steht
 
 ---
 
-## Plattformen eintragen
+## Plattformen hinzufügen
 
-Unter **Einstellungen** hat jede Plattform eine eigene Kachel. Trag nur die ein, die du nutzt, und klick auf
-**Speichern**. Danach auf der Übersicht **„Jetzt abrufen“** drücken. Ab dann läuft alles automatisch (Standard: stündlich).
+1. Links in der Seitenleiste auf **Plattform hinzufügen** klicken (am Handy oben auf das **+**, im Stil Desktop auf das
+   **+** im Dock).
+2. Eine der vier Gruppen wählen oder nach Name oder Coin suchen, zum Beispiel „Monero“.
+3. **Häkchen setzen.** Die Plattform hat sofort eine eigene Seite: **Seite öffnen**, Zugang eintragen, **Speichern**.
+
+EarnWatch ruft gleich zum ersten Mal ab und danach von selbst (Standard: stündlich). Nimmst du das Häkchen weg,
+verschwindet die Plattform wieder. Was EarnWatch schon gemessen hat, bleibt gespeichert.
+
+<img src="docs/screenshots/earnwatch-plattformen.jpg" alt="Plattform hinzufügen: Suche, vier Gruppen und Plattformen mit Häkchen" width="100%">
 
 <details>
-<summary><b>Honeygain, Pawns.app, Earn.fm</b> – E-Mail und Passwort</summary>
+<summary><b>Honeygain, Pawns.app, Earn.fm, Repocket</b> – E-Mail und Passwort</summary>
 
 Einfach E-Mail und Passwort wie auf der Webseite eintragen.
 
 Meldest du dich dort mit **Google oder Apple** an, hast du kein eigenes Passwort. Setz dir eins:
 - Honeygain: auf dashboard.honeygain.com abmelden → „Passwort vergessen“ → neues Passwort setzen
 - Pawns: auf dashboard.pawns.app in den Einstellungen ein Passwort festlegen
+- Repocket: auf app.repocket.com ein Passwort setzen
 
 Honeygain JumpTask braucht nichts Eigenes – es nutzt automatisch den Honeygain-Zugang.
 </details>
@@ -262,9 +298,25 @@ Gibt es kein `remember_web_…`, hast du ohne den Haken angemeldet.
 </details>
 
 <details>
-<summary><b>Wipter</b> und <b>Duino-Coin</b></summary>
+<summary><b>Traffmonetizer, PacketStream, ProxyRack, Salad</b> – Wert aus dem Browser</summary>
 
-- **Wipter** hat keine Schnittstelle. Den Kontostand trägst du auf der Übersicht in der Wipter-Kachel selbst ein.
+Die Schritte stehen jeweils auf der Seite der Plattform. Solche Sitzungen laufen nach einiger Zeit ab. EarnWatch meldet
+das, dann kopierst du den Wert neu.
+</details>
+
+<details>
+<summary><b>Storj, MystNodes</b> – dein eigener Node im Heimnetz</summary>
+
+EarnWatch fragt deinen Node direkt, ohne Umweg über das Internet: **Storj** auf Port 14002, **MystNodes** auf Port 4449.
+Trag die IP-Adresse des Geräts ein, auf dem der Node läuft, zum Beispiel `192.168.1.50`. Läuft er in Docker, muss der
+Port freigegeben sein (`-p 14002:14002`). Erlaubt sind nur Adressen aus dem Heimnetz und von Tailscale.
+</details>
+
+<details>
+<summary><b>Plattformen von Hand</b> und <b>Duino-Coin</b></summary>
+
+- **Von Hand** (Wipter, Teneo, Helium …): Den Kontostand trägst du auf der Übersicht oder auf der Seite der Plattform
+  selbst ein. Bei Dollar-Plattformen geht auch ein Betrag in Euro, wenn du **€** dahinter schreibst.
 - **Duino-Coin** braucht nur deinen **Benutzernamen** – die Kontostände sind öffentlich. EarnWatch zeigt auch
   deine Miner (z. B. ESP32) mit Hashrate.
 </details>
@@ -279,15 +331,38 @@ Gibt es kein `remember_web_…`, hast du ohne den Haken angemeldet.
 </details>
 
 <details>
-<summary><b>DigiByte (HMPool), unMineable</b> – Mining-Pools</summary>
+<summary><b>Mining-Pools</b> – nur die Wallet-Adresse</summary>
 
 - **DigiByte:** deine DGB-Wallet-Adresse von digi.hmpool.io – die Daten sind öffentlich, kein Passwort nötig.
 - **unMineable:** der Coin (z. B. SHIB, DOGE) und deine Wallet-Adresse, genau wie im Miner
   (`COIN:ADRESSE.WORKER`). Die ganze Miner-Zeile einfügen geht auch.
+- **SupportXMR, MoneroOcean, OCEAN, 2Miners, HeroMiners:** die Adresse, mit der du dort minst.
+- **Kryptex:** geht, wenn du auf deine Wallet-Adresse minst. Für Kryptex-Konten (E-Mail) gibt es keine öffentliche Abfrage.
+</details>
+
+<details>
+<summary><b>Vast.ai, Clore.ai</b> – API-Schlüssel</summary>
+
+Den Schlüssel legst du bei cloud.vast.ai unter „Keys“ an, bei clore.ai in deinem Konto unter „API“. Bei Vast.ai reicht
+ein eingeschränkter Schlüssel, der nur lesen darf. EarnWatch zeigt auch, wie viele deiner GPUs gerade vermietet sind.
 </details>
 
 > Tageseinnahmen entstehen aus dem Unterschied zwischen zwei Abrufen. Das Diagramm füllt sich deshalb
 > in den ersten Stunden. Honeygain bringt seine letzten 30 Tage gleich mit.
+
+---
+
+## Prognose, Mining und GPU
+
+**Prognose:** Für jede Plattform einzeln rechnet EarnWatch aus, was bis zum Monatsende noch dazukommt. Neue Tage zählen
+mehr als alte, starke und schwache Wochentage werden berücksichtigt, ein einmaliger Bonus zählt kaum. Kommt von
+einer Plattform nichts mehr, sinkt die Erwartung. Die Karte zeigt den Monat Tag für Tag, die Spanne, in der er meistens
+landet, die nächsten 30 Tage, was nach dem Strom übrig bleibt, und wann die nächsten Auszahlungen fällig werden.
+
+**Crypto-Mining und GPU:** Zwei eigene Karten zeigen je Pool Miner online, Hashrate und Guthaben und bei Vast.ai und
+Clore.ai die vermieteten GPUs. Läuft nichts, verschwinden sie nach zwei Stunden von selbst (vermietete GPUs nach zwei Tagen).
+
+<img src="docs/screenshots/earnwatch-prognose.jpg" alt="Karten Prognose, Strom, Crypto-Mining und GPU" width="820">
 
 ---
 
@@ -527,7 +602,7 @@ Schlüssel einfügen.
 <details>
 <summary><b>Bytelixir: „Kontostand nicht gefunden“ oder „Sitzung abgelaufen“</b></summary>
 
-- „Sitzung abgelaufen“ → Cookies neu kopieren (siehe [Plattformen eintragen](#plattformen-eintragen)).
+- „Sitzung abgelaufen“ → Cookies neu kopieren (siehe [Plattformen hinzufügen](#plattformen-hinzufügen)).
 - „Kontostand nicht gefunden“ → Bytelixir hat seine Seite geändert. Bitte ein Issue auf GitHub öffnen.
 </details>
 
@@ -584,6 +659,7 @@ EarnWatch ist von Grund auf auf Sicherheit gebaut:
 | **Erreichbarkeit** | Eigene IP im Heimnetz, nur **HTTPS**, nur aus privaten Netzen. Von unterwegs nur über Tailscale – nie offen im Internet |
 | **Login** | Passwort-Hash mit scrypt, Sperre nach 5 Fehlversuchen (pro IP **und** pro Benutzer), optional **2FA** oder **Passkey/Face ID** |
 | **Zugangsdaten** | Verschlüsselt gespeichert, werden **nie** wieder angezeigt oder ins Log geschrieben |
+| **Abrufe** | Nur feste HTTPS-Adressen der Anbieter, Weiterleitungen zu fremden Servern sind gesperrt. Eigene Nodes (Storj, MystNodes) nur über IP-Adressen aus dem Heimnetz oder von Tailscale |
 | **Web-Schutz** | Jedes Formular braucht einen geheimen Schlüssel (CSRF) und wird auf Herkunft geprüft. Strenge CSP: JavaScript **nur aus den mitgelieferten EarnWatch-Dateien** – nichts Fremdes, nichts direkt in der Seite |
 | **Container** | EarnWatch läuft ohne Root-Rechte, mit schreibgeschütztem Dateisystem und **ohne Zugriff auf Docker** |
 | **Earn-Apps** | Laufen in einem eigenen Netz und dürfen per **LAN-Sperre** nicht in dein Heimnetz |
@@ -621,8 +697,10 @@ earnwatch/
 ├── docs/screenshots/     # Bilder dieser Anleitung
 └── app/earnwatch/        # Python-App (Starlette)
     ├── main.py           # Seiten, Login, Sicherheit, Zeitplan
-    ├── collectors.py     # Abruf der Plattformen
-    ├── stats.py, charts.py
+    ├── collectors.py, services.py   # Abruf der Plattformen
+    ├── fetch.py, prices.py          # sichere Verbindungen, Kurse der Coins
+    ├── stats.py, forecast.py        # Einnahmen, Prognose
+    ├── mining.py, charts.py
     ├── webauthn.py       # Face ID / Passkey
     ├── notify.py, events.py
     └── templates/ static/

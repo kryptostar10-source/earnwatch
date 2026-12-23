@@ -70,7 +70,7 @@ h2{font-size:clamp(28px,4vw,44px);letter-spacing:-.03em;line-height:1.1;margin:0
 .phones{margin:56px auto 0;max-width:980px}
 .phones img{border-radius:18px;border:1px solid var(--line)}
 
-.cats{display:grid;grid-template-columns:3fr 2fr;gap:18px}
+.cats{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .cat{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:24px}
 .cat h3{margin:0 0 14px;font-size:18px}
 .chips{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0}
@@ -85,7 +85,7 @@ h2{font-size:clamp(28px,4vw,44px);letter-spacing:-.03em;line-height:1.1;margin:0
 .tabs button[aria-selected=true]{color:#04120a;background:var(--green);border-color:var(--green)}
 .panel{max-width:860px;margin:0 auto}
 .steps{list-style:none;counter-reset:s;padding:0;margin:0;display:grid;gap:14px}
-.steps>li{counter-increment:s;position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px 20px 70px}
+.steps>li{counter-increment:s;position:relative;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px 22px 20px 70px}
 .steps>li::before{content:counter(s);position:absolute;left:22px;top:20px;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;
   font-weight:800;background:rgba(34,197,94,.14);color:var(--green);border:1px solid rgba(34,197,94,.35)}
 .steps h4{margin:3px 0 4px;font-size:17px}

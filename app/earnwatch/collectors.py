@@ -1,4 +1,4 @@
-"""Abruf der Kontostände bei Honeygain, EarnApp, Grass, Bytelixir und Duino-Coin.
+"""Abruf der Kontostände bei Honeygain, EarnApp, Grass, Bytelixir und Duino-Coin und die Tabelle aller Plattformen.
 
 Wichtig für die Sicherheit:
 - Es werden nur feste HTTPS-Adressen der Anbieter angesprochen (kein SSRF möglich).
@@ -12,149 +12,14 @@ import http.cookiejar
 import json
 import logging
 import re
-import ssl
-import urllib.error
+import time
 import urllib.parse
 import urllib.request
-import time
-from dataclasses import dataclass, field
+
+from .fetch import CollectError, Result, _cookie, _device_info, _device_list, _json, _opener, _request, _safe_devices
+from .services import SERVICES
 
 log = logging.getLogger("earnwatch.collect")
-
-UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
-TIMEOUT = 30
-_SSL = ssl.create_default_context()  # Zertifikate werden immer geprüft
-
-
-@dataclass
-class Result:
-    platform: str
-    balance: float | None
-    message: str | None = None          # Fehlertext (ohne Geheimnisse)
-    price_usd: float | None = None      # Kurs der Einheit in USD (z. B. DUCO)
-    info: dict = field(default_factory=dict)   # Zusatzinfos (Miner, Hashrate …)
-    new_creds: dict | None = None       # aufgefrischte Cookies, werden verschlüsselt gespeichert
-    history: dict | None = None         # Tageseinnahmen vom Anbieter {"YYYY-MM-DD": betrag}
-
-    @property
-    def ok(self) -> bool:
-        return self.balance is not None
-
-
-class CollectError(Exception):
-    pass
-
-
-class _SafeRedirect(urllib.request.HTTPRedirectHandler):
-    """Folgt Weiterleitungen nur per HTTPS und nur auf denselben Server.
-
-    Standardmäßig würde Python den Authorization-Header (Login-Token) bei einer
-    Weiterleitung an JEDE Adresse mitschicken – auch über unverschlüsseltes HTTP.
-    """
-    max_redirections = 5
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        old, new = urllib.parse.urlparse(req.full_url), urllib.parse.urlparse(newurl)
-        if new.scheme != "https" or new.hostname != old.hostname:
-            raise urllib.error.HTTPError(req.full_url, code, "Weiterleitung auf fremden Server blockiert", headers, fp)
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-class _NoPlainHTTP(urllib.request.BaseHandler):
-    def http_open(self, req):  # niemals unverschlüsselt
-        raise urllib.error.URLError("HTTP ohne TLS ist gesperrt")
-
-
-def _opener(jar: http.cookiejar.CookieJar | None = None):
-    handlers = [urllib.request.HTTPSHandler(context=_SSL), _SafeRedirect(), _NoPlainHTTP()]
-    if jar is not None:
-        handlers.append(urllib.request.HTTPCookieProcessor(jar))
-    return urllib.request.build_opener(*handlers)
-
-
-def _request(opener, url: str, *, method="GET", body: dict | None = None, headers=None, accept="application/json",
-             error_body: bool = False):
-    """Gibt (status, body, finale_url) zurück."""
-    hdrs = {"User-Agent": UA, "Accept": accept}
-    hdrs.update(headers or {})
-    data = None
-    if body is not None:
-        data = json.dumps(body).encode()
-        hdrs["Content-Type"] = "application/json"
-    req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
-    try:
-        with opener.open(req, timeout=TIMEOUT) as resp:
-            return resp.status, resp.read(3_000_000), resp.geturl()
-    except urllib.error.HTTPError as e:
-        if error_body:   # nur für eine verständliche Fehlermeldung (gekürzt)
-            try:
-                return e.code, e.read(4000), url
-            except OSError:
-                pass
-        return e.code, b"", url
-    except (urllib.error.URLError, TimeoutError, ssl.SSLError, OSError) as e:
-        raise CollectError(f"Netzwerkfehler ({type(e).__name__})") from None
-
-
-def _json(raw: bytes) -> dict:
-    try:
-        return json.loads(raw)
-    except ValueError:
-        raise CollectError("Antwort ist kein JSON – hat der Anbieter seine API geändert?") from None
-
-
-def _cookie(name: str, value: str, domain: str) -> http.cookiejar.Cookie:
-    return http.cookiejar.Cookie(
-        0, name, value, None, False, domain, False, False, "/", True,
-        True, None, False, None, None, {},
-    )
-
-
-# --- Geräte zählen (für „x von y Geräten online“) -------------------------
-_ONLINE_WORDS = {"active", "online", "running", "connected", "streaming", "working", "on"}
-
-
-def _device_list(data) -> list:
-    """Holt die Geräteliste aus verschiedenen Antwortformen ([..], {data:[..]}, {data:{items:[..]}} …)."""
-    for _ in range(3):
-        if isinstance(data, list):
-            return [d for d in data if isinstance(d, dict)][:1000]
-        if not isinstance(data, dict):
-            return []
-        data = next((data[k] for k in ("data", "devices", "items", "results", "list") if k in data), None)
-    return []
-
-
-def _is_online(d: dict) -> bool | None:
-    for k in ("online", "is_online", "isOnline", "active", "is_active", "isActive", "connected"):
-        if isinstance(d.get(k), bool):
-            return d[k]
-    st = d.get("status") or d.get("state") or d.get("connection_status")
-    if isinstance(st, str):
-        return st.strip().lower() in _ONLINE_WORDS
-    if isinstance(st, bool):
-        return st
-    return None
-
-
-def _device_info(devices: list, online: int | None = None) -> dict:
-    """Nur Zahlen speichern – keine Gerätenamen oder IP-Adressen."""
-    total = len(devices)
-    if online is None:
-        flags = [_is_online(d) for d in devices]
-        online = sum(1 for f in flags if f) if any(f is not None for f in flags) else None
-    out = {"geraete": total}
-    if online is not None:
-        out["online"] = max(0, min(int(online), total))
-    return out
-
-
-def _safe_devices(fn) -> dict:
-    """Geräte-Abruf ist ein Extra: Fehler dort dürfen den Kontostand nie verhindern."""
-    try:
-        return fn() or {}
-    except Exception:  # noqa: BLE001
-        return {}
 
 
 # --- Honeygain ------------------------------------------------------------
@@ -406,11 +271,11 @@ BL_BASE = "https://dash.bytelixir.com"
 BL_REMEMBER = "remember_web_59ba36addc2b2f9401580f014c7f58ea4e30989d"
 # Guthaben steht in der hervorgehobenen Zeile (Klasse "text-primary").
 # Format seit 10/2026:  <span>$</span><span>0.39</span><span class="text-xs">extra</span>
-_BL_BAL = re.compile(r'text-primary[^>]*>\s*<span>\$</span>\s*<span>(\d[\d,]*(?:\.\d+)?)</span>(?:\s*<span[^>]*>(\d*)</span>)?')
+_BL_BAL = re.compile(r'text-primary[^>]{0,500}>\s*<span>\$</span>\s*<span>(\d[\d,]*(?:\.\d+)?)</span>(?:\s*<span[^>]{0,500}>(\d*)</span>)?')
 # Fallback: irgendein "$<span>Zahl</span>" auf der Seite
-_BL_RE = re.compile(r'<span>\$</span>\s*<span>(\d[\d,]*(?:\.\d+)?)</span>(?:\s*<span[^>]*>(\d*)</span>)?')
+_BL_RE = re.compile(r'<span>\$</span>\s*<span>(\d[\d,]*(?:\.\d+)?)</span>(?:\s*<span[^>]{0,500}>(\d*)</span>)?')
 # Fallback: ganz altes Format, Zahl ohne eigenes span
-_BL_OLD = re.compile(r'<span>\$</span>(\d[\d,]*\.\d+)<span[^>]*>(\d*)</span>')
+_BL_OLD = re.compile(r'<span>\$</span>(\d[\d,]*\.\d+)<span[^>]{0,500}>(\d*)</span>')
 
 
 def collect_bytelixir(creds: dict) -> Result:
@@ -432,7 +297,7 @@ def collect_bytelixir(creds: dict) -> Result:
             raise CollectError("Sitzung abgelaufen – Cookies neu kopieren (beim Login 'Remember Me' anhaken)")
         if st != 200:
             raise CollectError(f"Dashboard-Abruf fehlgeschlagen (HTTP {st})")
-        html = raw.decode("utf-8", "replace")
+        html = raw[:1_000_000].decode("utf-8", "replace")
         vals = []
         for main, extra in (_BL_BAL.findall(html) or _BL_RE.findall(html) or _BL_OLD.findall(html)):
             try:
@@ -1019,11 +884,18 @@ def collect_earnfm(creds: dict) -> Result:
 # on_drop: was ein sinkender Stand bedeutet: "payout" (Auszahlung) oder
 # "reset" (neue Epoche beginnt bei 0, z. B. Grass).
 # Gruppen für Einstellungen und Übersicht (Reihenfolge = Anzeige)
-CATEGORIES = [("bandwidth", "Bandwidth Sharing"), ("mining", "Mining")]
+# Gruppen in der Reihenfolge der Anzeige: (Kennung, Name)
+CATEGORIES = [("bandwidth", "Bandwidth Sharing"), ("apps", "Browser, Apps & Nodes"), ("gpu", "GPU-Leistung"), ("mining", "Crypto-Mining")]
+CATEGORY_TEXT = {
+    "bandwidth": "Internetleitung und Speicher teilen, läuft als Container",
+    "apps": "Browser-Erweiterungen, Handy-Apps und eigene Nodes",
+    "gpu": "Grafikkarte oder Rechenleistung vermieten",
+    "mining": "Pools und Miner für Prozessor und Grafikkarte",
+}
 
 PLATFORMS = {
     "honeygain": {
-        "cat": "bandwidth",
+        "cat": "bandwidth", "text": "Teilt ungenutzte Internetleitung und bezahlt in Credits.",
         "name": "Honeygain", "color": "#F5A623", "short": "HG", "unit": "USD", "usd": True, "on_drop": "payout",
         "collect": collect_honeygain, "dashboard": "https://dashboard.honeygain.com/", "min_payout": 20.0,
         "fields": [
@@ -1033,7 +905,7 @@ PLATFORMS = {
         "hint": "Gleiche Daten wie auf dashboard.honeygain.com. Bei Google/Apple-Login vorher ein Passwort setzen.",
     },
     "honeygain_jt": {
-        "cat": "bandwidth",
+        "cat": "bandwidth", "text": "Zweites Honeygain-Konto, das an JumpTask auszahlt.",
         "name": "Honeygain (JumpTask)", "color": "#4F8CFF", "short": "JT", "unit": "USD", "usd": True, "on_drop": "payout",
         "collect": collect_honeygain_jt, "fallback_creds": "honeygain", "lifetime": True,
         "dashboard": "https://app.jumptask.io/", "min_payout": None,
@@ -1044,7 +916,7 @@ PLATFORMS = {
         "hint": "Eigener Honeygain-Login für das Konto im JumpTask-Modus. Leer lassen, wenn du nur EIN Honeygain-Konto hast – dann wird der normale Honeygain-Zugang benutzt.",
     },
     "earnapp": {
-        "cat": "bandwidth",
+        "cat": "bandwidth", "text": "Teilt deine Leitung, auch als Container.",
         "name": "EarnApp", "color": "#34C38F", "short": "EA", "unit": "USD", "usd": True, "on_drop": "payout",
         "collect": collect_earnapp, "dashboard": "https://earnapp.com/dashboard", "min_payout": 10.0,
         "fields": [
@@ -1070,7 +942,7 @@ PLATFORMS = {
         },
     },
     "grass": {
-        "cat": "bandwidth",
+        "cat": "apps", "text": "Browser-Erweiterung, die Punkte für geteilte Leitung sammelt.",
         "name": "Grass", "color": "#86EFAC", "short": "GR", "unit": "Punkte", "usd": None, "on_drop": "reset",
         "collect": collect_grass, "dashboard": "https://app.grass.io/dashboard", "min_payout": None,
         "fields": [
@@ -1079,7 +951,7 @@ PLATFORMS = {
         "hint": "app.grass.io einloggen → F12 → Anwendung → Lokaler Speicher → https://app.grass.io → Wert von 'accessToken' (bzw. 'token') kopieren. Grass zahlt Punkte, keinen festen Dollarbetrag.",
     },
     "bytelixir": {
-        "cat": "bandwidth",
+        "cat": "apps", "text": "App, die ungenutzte Internetleitung teilt.",
         "name": "Bytelixir", "color": "#A78BFA", "short": "BX", "unit": "USD", "usd": True, "on_drop": "payout",
         "collect": collect_bytelixir, "dashboard": "https://dash.bytelixir.com/", "min_payout": None,
         "fields": [
@@ -1090,7 +962,7 @@ PLATFORMS = {
         "hint": "dash.bytelixir.com mit 'Remember Me' einloggen → F12 → Anwendung → Cookies → https://dash.bytelixir.com → die drei Werte kopieren.",
     },
     "duinocoin": {
-        "cat": "mining",
+        "cat": "mining", "text": "Coin für ESP32, Arduino und Raspberry Pi.",
         "name": "Duino-Coin", "color": "#FB923C", "short": "DC", "unit": "DUCO", "usd": "price", "on_drop": "payout",
         "collect": collect_duinocoin, "dashboard": "https://wallet.duinocoin.com/", "min_payout": None,
         "fields": [
@@ -1099,7 +971,7 @@ PLATFORMS = {
         "hint": "Nur der Benutzername – Duino-Coin-Kontostände sind öffentlich, es wird kein Passwort gebraucht. Zeigt auch deine aktiven Miner (z. B. ESP32) und die Hashrate.",
     },
     "digibyte": {
-        "cat": "mining",
+        "cat": "mining", "text": "DigiByte beim Pool HMPool.",
         "name": "DigiByte (HMPool)", "color": "#2563EB", "short": "DG", "unit": "DGB", "usd": "price", "on_drop": "payout",
         "collect": collect_digibyte, "dashboard": "https://digi.hmpool.io/", "min_payout": None,
         "fields": [
@@ -1108,7 +980,7 @@ PLATFORMS = {
         "hint": "Nur deine DGB-Adresse, mit der du bei digi.hmpool.io minst – die Pool-Daten sind öffentlich, kein Passwort nötig. Zeigt Guthaben, Hashrate, Miner, Shares und Auszahlungen.",
     },
     "bitping": {
-        "cat": "bandwidth",
+        "cat": "bandwidth", "text": "Kleiner Node, der Webseiten und Dienste prüft.",
         "name": "Bitping", "color": "#8B5CF6", "short": "BP", "unit": "USD", "usd": True, "on_drop": "payout",
         "collect": collect_bitping, "dashboard": "https://nodes.bitping.com/dashboard", "min_payout": None,
         "fields": [
@@ -1135,7 +1007,7 @@ PLATFORMS = {
         },
     },
     "unmineable": {
-        "cat": "mining",
+        "cat": "mining", "text": "Mint mit Prozessor oder Grafikkarte und zahlt in deinem Wunsch-Coin.",
         "name": "unMineable", "color": "#F59E0B", "short": "UM", "unit": "COIN", "usd": "price", "on_drop": "payout",
         "collect": collect_unmineable, "dashboard": "https://unmineable.com/", "min_payout": None,
         "fields": [
@@ -1152,7 +1024,7 @@ PLATFORMS = {
         "hint": "Aufbau im Miner: COIN:ADRESSE.WORKER – der Worker-Name (z. B. Gaming-PC) ist frei wählbar und erscheint hier später als eigener Miner. Bei jedem Rechner denselben Coin und dieselbe Adresse, nur einen anderen Worker-Namen. unMineable-Daten sind öffentlich – kein Passwort nötig.",
     },
     "idlepay": {
-        "cat": "bandwidth",
+        "cat": "bandwidth", "text": "Teilt deine Leitung und schreibt täglich gut.",
         "name": "IdlePay", "color": "#10B981", "short": "IP", "unit": "USD", "usd": True, "on_drop": "payout",
         "collect": collect_idlepay, "dashboard": "https://app.idlepay.io/", "min_payout": 10.0,
         "fields": [
@@ -1170,7 +1042,7 @@ PLATFORMS = {
         "hint": "IdlePay verlangt beim Anmelden eine Sicherheitsprüfung, die nur ein Mensch im Browser lösen kann. Darum nutzt EarnWatch deine Browser-Sitzung. Sie hält etwa eine Woche; EarnWatch frischt sie bei jedem Abruf auf, solange IdlePay das erlaubt. Läuft sie ab, meldet EarnWatch das – dann die Schritte wiederholen. Die Zeile wird verschlüsselt gespeichert. Kontostand = Verfügbares + heute schon Verdientes.",
     },
     "pawns": {
-        "cat": "bandwidth",
+        "cat": "bandwidth", "text": "Umfragen und Spiele. Das Teilen der Internetleitung hat Pawns 2026 eingestellt.",
         "name": "Pawns.app", "color": "#F472B6", "short": "PA", "unit": "USD", "usd": True, "on_drop": "payout",
         "collect": collect_pawns, "dashboard": "https://dashboard.pawns.app/", "min_payout": 5.0,
         "fields": [
@@ -1180,7 +1052,7 @@ PLATFORMS = {
         "hint": "Gleiche Daten wie auf pawns.app. Bei Google-Login vorher ein Passwort setzen.",
     },
     "earnfm": {
-        "cat": "bandwidth",
+        "cat": "bandwidth", "text": "Teilt deine Leitung, auch als Container.",
         "name": "Earn.fm", "color": "#22D3EE", "short": "FM", "unit": "USD", "usd": True, "on_drop": "payout",
         "collect": collect_earnfm, "dashboard": "https://app.earn.fm/", "min_payout": None,
         "fields": [
@@ -1190,7 +1062,7 @@ PLATFORMS = {
         "hint": "Gleiche Daten wie auf app.earn.fm (Login mit E-Mail und Passwort).",
     },
     "wipter": {
-        "cat": "bandwidth",
+        "cat": "apps", "text": "App, die ungenutzte Internetleitung teilt.",
         "name": "Wipter", "color": "#FACC15", "short": "WI", "unit": "USD", "usd": True, "on_drop": "payout",
         "collect": None, "manual": True, "dashboard": "https://wipter.com/", "min_payout": None,
         "fields": [
@@ -1198,4 +1070,6 @@ PLATFORMS = {
         ],
         "hint": "Wipter hat keine Schnittstelle zum Abrufen. Trag den Kontostand von wipter.com hier ab und zu ein – EarnWatch rechnet daraus deine Einnahmen.",
     },
+    # die 50 weiteren aus services.py – alle Plattformen erscheinen erst, wenn man sie hinzufügt (siehe db.shown_platforms)
+    **SERVICES,
 }

@@ -31,14 +31,15 @@ def after_result(res, meta: dict, prev_run) -> None:
         if mp and not meta.get("lifetime") and (res.info or {}).get("modus") != "JumpTask":
             flag = db.get_setting(f"payout_flag_{pf}", "0")
             if res.balance >= mp and flag != "1":
-                notify.send("payout", f"💰 {name}: Auszahlung möglich",
-                            f"Guthaben {charts.money(res.balance)} – die Grenze von {charts.money(mp)} ist erreicht.",
+                # Mining-Pools zahlen von selbst aus, bei den anderen fordert man die Auszahlung an
+                notify.send("payout", f"💰 {name}: Auszahlung {'steht an' if meta.get('cat') == 'mining' else 'möglich'}",
+                            f"Guthaben {charts.amount(res.balance, meta['unit'])} – die Grenze von {charts.limit(mp, meta['unit'])} ist erreicht.",
                             priority=4, tags=["moneybag"])
                 db.set_setting(f"payout_flag_{pf}", "1")
             elif res.balance < mp * 0.5 and flag == "1":
                 db.set_setting(f"payout_flag_{pf}", "0")   # nach der Auszahlung wieder scharf schalten
 
-        # --- Geräte offline (Honeygain, EarnApp, Pawns, Grass …) -------------
+        # --- Geräte offline (Honeygain, EarnApp, Pawns, Grass, Miner in Pools …) ---
         info = res.info or {}
         if pf != "duinocoin" and isinstance(info.get("online"), int):
             on, total = info["online"], int(info.get("geraete") or 0)

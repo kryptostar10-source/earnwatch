@@ -2,7 +2,7 @@
 
 Sicherheit:
 - Zugangsdaten (ntfy-Token, Telegram-Bot-Token) liegen verschlüsselt in der Datenbank.
-- Nur HTTPS, Weiterleitungen nur auf denselben Server (siehe collectors._opener).
+- Nur HTTPS, Weiterleitungen nur auf denselben Server (siehe fetch._opener).
 - Nachrichten enthalten nie Passwörter oder Tokens.
 - Senden passiert im Hintergrund; ein Fehler beim Senden stört EarnWatch nie.
 """
@@ -17,7 +17,7 @@ import time
 import urllib.parse
 
 from . import db
-from .collectors import _opener, _request, CollectError
+from .fetch import CollectError, _opener, _request
 
 log = logging.getLogger("earnwatch.notify")
 

@@ -10,9 +10,12 @@ from .collectors import PLATFORMS
 from .stats import MONTHS, TZ
 
 
-def _nice_max(v: float) -> float:
+def _nice_max(v: float, unit: str = "USD") -> float:
     if v <= 0:
         return 0.05
+    if unit != "USD" and v < 0.04:   # Coins wie Bitcoin: Auch winzige Beträge sollen das Diagramm füllen
+        e = 10.0 ** math.floor(math.log10(v / 4))
+        return next(m for m in (1, 2, 2.5, 5, 10) if v <= m * e * 4.000001) * e * 4
     for step in (0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500):
         if v <= step * 4:
             return step * 4
@@ -71,6 +74,11 @@ def amount(v: float | None, unit: str) -> str:
     a = abs(v)   # Coins (z. B. unMineable): Nachkommastellen nach Größe
     dec = 0 if a >= 1000 else 2 if a >= 10 else 4 if a >= 1 else 6 if a >= 0.001 else 8
     return f"{v:,.{dec}f} {unit}".strip()
+
+
+def limit(v: float, unit: str) -> str:
+    """Auszahlungsgrenze: wie amount(), bei Coins aber ohne angehängte Nullen („0.1 ETC“)."""
+    return money(v) if unit == "USD" else f"{v:,.8f}".rstrip("0").rstrip(".") + f" {escape(unit)[:12]}"
 
 
 def bar_chart(bars: list[dict], width=860, height=280) -> Markup:
@@ -228,6 +236,8 @@ def _short(v: float, unit: str) -> str:
         return money(v) if v < 100 else money(round(v))
     if abs(v) >= 1000:
         return f"{v / 1000:.1f}k".replace(".0k", "k")
+    if 0 < abs(v) < 0.04:
+        return f"{v:.{2 - math.floor(math.log10(abs(v)))}f}".rstrip("0")
     return f"{v:.2f}" if abs(v) < 10 else f"{v:.0f}"
 
 
@@ -241,7 +251,7 @@ def platform_bars(bars: list[dict], color: str, unit: str, avg: float, width=860
     """Säulen einer Plattform mit Durchschnittslinie; der aktuelle Zeitraum leuchtet."""
     pad_l, pad_r, pad_t, pad_b = 56, 8, 14, 28
     w, h = width - pad_l - pad_r, height - pad_t - pad_b
-    vmax = _nice_max(max((b["value"] for b in bars), default=0))
+    vmax = _nice_max(max((b["value"] for b in bars), default=0), unit)
     n = len(bars) or 1
     slot = w / n
     bw = max(4.0, min(slot * 0.64, 48))
@@ -284,7 +294,7 @@ def balance_area(points: list[tuple], color: str, unit: str, width=860, height=2
     w, h = width - pad_l - pad_r, height - pad_t - pad_b
     t0, t1 = points[0][0], points[-1][0]
     t1 = t1 if t1 > t0 else t0 + 1
-    vmax = _nice_max(max(b for _, b in points))
+    vmax = _nice_max(max(b for _, b in points), unit)
     X = lambda t: pad_l + w * (t - t0) / (t1 - t0)  # noqa: E731
     Y = lambda b: pad_t + h - h * max(b, 0) / vmax  # noqa: E731
     out = [f'<svg viewBox="0 0 {width} {height}" class="chart" role="img" aria-label="Kontostand-Verlauf">',
@@ -301,7 +311,7 @@ def balance_area(points: list[tuple], color: str, unit: str, width=860, height=2
     if daily:   # Tageseinnahmen als Säulen im unteren Teil, rechte Achse
         d0 = dt.datetime.fromtimestamp(t0, TZ).date()
         days = [(d, v) for d, v in daily if d >= d0]
-        dmax = _nice_max(max((v for _, v in days), default=0))
+        dmax = _nice_max(max((v for _, v in days), default=0), unit)
         span = max((t1 - t0) / 86400, 1)
         bw = max(2.0, min(w / span * 0.7, 18))
         hb = h * 0.42
@@ -611,6 +621,62 @@ def folio_area(history: list[tuple], n: int, earned: dict, paid: dict) -> Markup
         out.append(f'<g class="fhit"><rect x="{x0:.2f}%" y="0" width="{x1 - x0:.2f}%" height="100%"/>'
                    f'<line x1="{x:.2f}%" x2="{x:.2f}%" y1="0" y2="100%"/><circle cx="{x:.2f}%" cy="{y:.2f}%" r="4.5"/>'
                    f'<title>{_balance_tip(d, v, earned.get(d, 0.0), paid.get(d, []))}</title></g>')
+    out.append("</svg>")
+    return Markup("".join(out))
+
+
+def forecast_chart(fc: dict) -> Markup:
+    """Der Monat Tag für Tag aufsummiert: durchgezogen, was schon da ist, gestrichelt die Erwartung mit ihrer Spanne, grau der Vormonat.
+    Wie folio_area in Prozent statt in einer festen viewBox, damit Schrift und Punkte bei jeder Breite gleich groß bleiben."""
+    n, at = fc["end"].day, fc["today"].day - 1 + fc["frac"]
+    done, total = [(0.0, 0.0)], 0.0
+    for d, v in fc["days"]:
+        total += v
+        done.append((float(d.day), total))
+    done[-1] = (max(at, done[-2][0] + 0.02), total)   # heute: nur bis zur jetzigen Uhrzeit
+    ahead = [(done[-1][0], total, total, total)] + [(d.day, v, lo, hi) for d, v, lo, hi in fc["path"] if d.day > done[-1][0]]
+    prev, s = [(0.0, 0.0)], 0.0
+    for i, v in enumerate((fc["prev"] or [])[:n]):
+        s += v
+        prev.append((i + 1.0, s))
+    ticks, dec = _money_scale(0.0, max(fc["month"], min(fc["hi"], fc["month"] * 1.6), 0.001, *(v for _, v in done + prev)))
+    X = lambda day: 100 * day / n                      # noqa: E731
+    Y = lambda v: 100 - 100 * max(v, 0) / ticks[-1]    # noqa: E731
+    line = lambda pts: "M" + " L".join(f"{X(x) * 10:.1f},{Y(y) * 10:.1f}" for x, y in pts)   # noqa: E731
+    out = [f'<svg class="fcchart" role="img" aria-label="Bis heute {money(total)}, erwartet bis {fc["end"]:%d.%m.}: {money(fc["month"])}">']
+    for i, v in enumerate(ticks):
+        y = 100 - 100 * i / (len(ticks) - 1)
+        out.append(f'<line class="fbase" x1="0" x2="100%" y1="{y:.2f}%" y2="{y:.2f}%"/>'
+                   f'<text class="flbl" x="-10" y="{y:.2f}%" dy=".35em" text-anchor="end">{money(v, dec)}</text>')
+    for day in [1, *range(5, n - 2, 5), n]:
+        out.append(f'<text class="flbl" x="{X(day):.2f}%" y="100%" dy="20" text-anchor="{"end" if day == n else "middle"}">{day}.</text>')
+    out.append('<svg viewBox="0 0 1000 1000" preserveAspectRatio="none" width="100%" height="100%">')
+    if len(prev) > 1:
+        out.append(f'<path class="fcprev" d="{line(prev)}"/>')
+    if len(ahead) > 1:
+        band = [(x, hi) for x, _, _, hi in ahead] + [(x, lo) for x, _, lo, _ in reversed(ahead)]
+        out.append(f'<path class="fcband" d="{line(band)} Z"/><path class="fcahead" d="{line([(x, v) for x, v, _, _ in ahead])}"/>')
+    out.append(f'<path class="fcdone" d="{line(done)}"/></svg>')
+    out.append(f'<line class="fcnow" x1="{X(done[-1][0]):.2f}%" x2="{X(done[-1][0]):.2f}%" y1="0" y2="100%"/>'
+               f'<circle class="fcdot" cx="{X(done[-1][0]):.2f}%" cy="{Y(total):.2f}%" r="4.5"/>'
+               f'<circle class="fcgoal" cx="{X(ahead[-1][0]):.2f}%" cy="{Y(ahead[-1][1]):.2f}%" r="4.5"/>')
+    sums, path = dict(done[1:-1]), {d.day: (v, lo, hi) for d, v, lo, hi in fc["path"]}
+    earned = {d.day: v for d, v in fc["days"]}
+    for day in range(1, n + 1):   # unsichtbare Spalten mit Tagesinfo
+        d = fc["end"].replace(day=day)
+        tip = [f"{WEEKDAYS[d.weekday()]} {d:%d.%m.%Y}"]
+        if day in earned:
+            tip += [f"Verdient: {money(earned[day])}", f"Seit Monatsanfang: {money(sums.get(day, total))}"]
+        if day in path and day > fc["today"].day:
+            v, lo, hi = path[day]
+            tip += [f"Erwartet bis dahin: {money(v)}", f"Meist zwischen {money(lo)} und {money(hi)}"]
+        if day < len(prev):
+            tip.append(f"Vormonat bis dahin: {money(prev[day][1])}")
+        y = Y(path[day][0] if day > fc["today"].day and day in path else sums.get(day, total))
+        x = X(day) if day != fc["today"].day else X(done[-1][0])
+        out.append(f'<g class="fhit"><rect x="{X(day - 1):.2f}%" y="0" width="{100 / n:.2f}%" height="100%"/>'
+                   f'<line x1="{x:.2f}%" x2="{x:.2f}%" y1="0" y2="100%"/><circle cx="{x:.2f}%" cy="{y:.2f}%" r="4.5"/>'
+                   f'<title>{escape(chr(10).join(tip))}</title></g>')
     out.append("</svg>")
     return Markup("".join(out))
 

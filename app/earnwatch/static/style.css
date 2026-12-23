@@ -224,8 +224,8 @@ main.auth{min-height:100vh;display:grid;place-items:center;padding:16px}
 .authcard p{margin:0}
 
 /* ---------- Einstellungen ---------- */
-.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:14px}
 .setcard header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
 .setcard header h2{font-size:15px;font-weight:600;flex:1}
 .setcard .hint{font-size:12px;color:var(--muted);margin:12px 0 0}
@@ -924,6 +924,7 @@ input[type=file].fileinput::file-selector-button{margin-right:10px;padding:7px 1
 .fval b{font-family:var(--num);font-size:15px;font-weight:600;letter-spacing:-.01em}
 .fval small.fup{color:var(--fup)}
 .fspark svg{display:block;width:96px;height:30px}
+.folio-col{display:grid;gap:22px;align-content:start;min-width:0}
 .folio-side{padding:22px;display:flex;flex-direction:column;gap:14px}
 .folio-mid{font-family:var(--num);font-size:34px;font-weight:350;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
 :root[data-style=folio] .folio-donut{display:grid;grid-template-columns:128px minmax(0,1fr);gap:18px;align-items:center}
@@ -1024,19 +1025,20 @@ input[type=file].fileinput::file-selector-button{margin-right:10px;padding:7px 1
 .mb-menu{display:flex;gap:2px}
 .mb-menu a,.mb-item{color:var(--text);text-decoration:none;padding:3px 9px;border-radius:6px;white-space:nowrap}
 .mb-menu a:hover{background:color-mix(in srgb,var(--text) 12%,transparent);color:var(--text)}
+.mb-menu a[aria-current=page]{background:color-mix(in srgb,var(--text) 14%,transparent)}
 .mb-right{margin-left:auto;display:flex;align-items:center;gap:2px}
 .mb-item{display:flex;align-items:center;gap:7px}
 .mb-item .livedot{width:7px;height:7px}
 
 /* Fenster: Ampel-Knöpfe + Titelleiste */
-:root[data-desktop] .content > .card,:root[data-desktop] .content > section > .card,:root[data-desktop] .folio{
+:root[data-desktop] .content > .card,:root[data-desktop] .content > section > .card,:root[data-desktop] :is(.folio-col,.minecol) > .card,:root[data-desktop] .folio{
   position:relative;padding-top:50px;border-radius:var(--r-xl);box-shadow:inset 0 1px 0 var(--edge-hi),var(--win-shadow)}
-:root[data-desktop] .content > .card::before,:root[data-desktop] .content > section > .card::before,:root[data-desktop] .folio::before{
+:root[data-desktop] .content > .card::before,:root[data-desktop] .content > section > .card::before,:root[data-desktop] :is(.folio-col,.minecol) > .card::before,:root[data-desktop] .folio::before{
   content:"";position:absolute;top:13px;left:15px;width:52px;height:12px;pointer-events:none;
   background:radial-gradient(circle at 6px 6px,#ff5f57 5.5px,transparent 6px),
              radial-gradient(circle at 26px 6px,#febc2e 5.5px,transparent 6px),
              radial-gradient(circle at 46px 6px,#28c840 5.5px,transparent 6px)}
-:root[data-desktop] .content > .card::after,:root[data-desktop] .content > section > .card::after,:root[data-desktop] .folio::after{
+:root[data-desktop] .content > .card::after,:root[data-desktop] .content > section > .card::after,:root[data-desktop] :is(.folio-col,.minecol) > .card::after,:root[data-desktop] .folio::after{
   content:"";position:absolute;top:37px;left:0;right:0;height:.5px;background:var(--line);pointer-events:none}
 :root[data-desktop] .folio{padding-top:58px}
 /* Kennzahlen als macOS-Widgets */
@@ -1060,6 +1062,7 @@ svg.dk-tile text{fill:#fff;font:700 15px var(--sans)}
 .t-pay{background:linear-gradient(160deg,#4ade80,#16a34a)}
 .t-star{background:linear-gradient(160deg,#fde047,#f59e0b)}
 .t-wall{background:linear-gradient(160deg,#fb7dc8,#7c5cff)}
+.t-add{background:linear-gradient(160deg,#6cc3ff,#2f6bff)}
 .t-gear{background:linear-gradient(160deg,#d4d4d8,#71717a)}
 .t-sync{background:linear-gradient(160deg,#5eead4,#0d9488)}
 .t-out{background:linear-gradient(160deg,#fca5a5,#dc2626)}
@@ -1078,11 +1081,18 @@ svg.dk-tile text{fill:#fff;font:700 15px var(--sans)}
   :root[data-desktop] .content{padding:44px 12px 104px}
   .mb-menu,.mb-hide,.mb-right .mb-item:nth-last-child(2){display:none}
   :root[data-desktop] .dock{left:8px;right:8px;transform:none;overflow-x:auto;scrollbar-width:none;justify-content:flex-start;gap:8px;bottom:8px}
-  .dk-tile{width:46px;height:46px;border-radius:12px}
+  .dock>.dk{flex-basis:46px}
   .dk:hover .dk-tile,.dk:hover + .dk .dk-tile,.dk:has(+ .dk:hover) .dk-tile{transform:none}
   .dk-tip{display:none}
 }
-@media (min-width:761px) and (max-width:1130px){.dk-tile{width:4.6vw;height:4.6vw;border-radius:1.15vw}.dk-ic{width:2.3vw;height:2.3vw}}   /* Tablet, schmales Fenster: alle Symbole passen nebeneinander */
+/* wie am Mac: Viele Plattformen oder ein schmaler Bildschirm machen die Symbole kleiner, alle bleiben nebeneinander */
+.dock>.dk{flex:0 1 52px;min-width:0}
+.dock :is(button,.dk-tile){width:100%}
+.dock .dk-tile{height:auto;aspect-ratio:1;border-radius:25%}
+.dock .dk-ic{width:50%;height:50%}
+.dock .dk-small img{padding:21%}
+@media (min-width:761px){:root[data-desktop] .dock{width:max-content}}
+@media (min-width:761px) and (max-width:1130px){:root[data-desktop] .dock{gap:4px}}
 @media (prefers-reduced-motion:reduce){.dk-tile{transition:none}}
 /* echtes App-Symbol im Dock: auf weißer Kachel, damit auch kleine Favicons wie App-Icons aussehen */
 .dk-img{background:#fff;overflow:hidden;padding:0}
@@ -1160,7 +1170,8 @@ svg.dk-tile text{fill:#fff;font:700 15px var(--sans)}
 @media (min-width:761px){:root[data-style] .wallbox:not([data-kind=css],[data-kind=video])~.shell .folio{background-color:color-mix(in srgb,var(--solid) 56%,transparent);-webkit-backdrop-filter:blur(20px) saturate(170%)!important;backdrop-filter:blur(20px) saturate(170%)!important}}
 /* Text, der direkt auf einem dunklen Bild steht (Begrüßung, Überschriften zwischen den Karten) */
 :root[data-tone=dark] .pagehead>div:first-child,:root[data-tone=dark] .sectionhead,:root[data-tone=dark] .cathead{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.45),0 0 22px rgba(0,0,0,.5)}
-:root[data-tone=dark] .pagehead>div:first-child :is(.date,.muted,a),:root[data-tone=dark] .sectionhead .muted,:root[data-tone=dark] .cathead .muted{color:rgba(255,255,255,.9)}
+:root[data-tone=dark] .pagehead>div:first-child :is(.date,.muted,a),:root[data-tone=dark] .sectionhead .muted,:root[data-tone=dark] .cathead .muted,:root[data-tone=dark] .addlead{color:rgba(255,255,255,.9)}
+:root[data-tone=dark] .addlead{text-shadow:0 1px 2px rgba(0,0,0,.45),0 0 22px rgba(0,0,0,.5)}
 
 /* Farbverläufe: große Fläche und Vorschau */
 .w-std{background:radial-gradient(60% 70% at 0% 0%,#93c5fd,transparent 70%),radial-gradient(60% 70% at 100% 0%,#f9a8d4,transparent 70%),
@@ -1209,8 +1220,6 @@ svg.dk-tile text{fill:#fff;font:700 15px var(--sans)}
 .dgbcard .minerhead{display:flex;flex-direction:column;gap:2px}
 .dgbcard .minerhead b{white-space:nowrap}
 /* ausgeblendete Plattform in den Einstellungen */
-.setcard.ishidden{opacity:.62}
-.setcard.ishidden:hover,.setcard.ishidden:focus-within{opacity:1}
 .hideform{display:inline-block;margin:0 6px 0 0}
 .hideform + .delform{display:inline-block}
 
@@ -1301,8 +1310,6 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .cathead{display:flex;align-items:baseline;gap:10px;margin:22px 2px 10px}
 .cathead:first-of-type{margin-top:6px}
 .cathead h3{margin:0;font-size:15px;font-weight:650;letter-spacing:.01em}
-.cathead.cathidden{margin-top:30px;padding-top:16px;border-top:1px dashed rgba(127,127,127,.35)}
-.cathead.cathidden h3{opacity:.75}
 .fcat{font-size:11px;text-transform:uppercase;letter-spacing:.08em;opacity:.55;margin:12px 4px 4px;font-weight:600}
 .fcat:first-of-type{margin-top:2px}
 .navcount{margin-left:auto;font-size:11px;font-weight:650;min-width:20px;height:20px;padding:0 6px;border-radius:10px;display:inline-grid;place-items:center;background:rgba(127,127,127,.18)}
@@ -1354,8 +1361,6 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
   /* Desktop-Stil: Dock ohne App-Kacheln, damit es ohne Wischen passt */
   :root[data-desktop] .dock .dk-pf,:root[data-desktop] .dock .dk-sep{display:none}
   :root[data-desktop] .dock{justify-content:space-between;overflow:visible;gap:4px}
-  @media (max-width:410px){.dk-tile{width:42px;height:42px}.dk-ic{width:23px;height:23px}}
-  @media (max-width:350px){.dk-tile{width:36px;height:36px}.dk-ic{width:20px;height:20px}}
   /* große Zahlen nicht über den Rand */
   .pcbig,.kpi b{overflow-wrap:anywhere}
   /* Tippen statt Hover: keine hängenden Hover-Zustände */
@@ -1413,7 +1418,14 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .mdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#9ca3af;margin-right:5px;vertical-align:1px}
 .mdot.on{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.18)}
 @media (max-width:760px){.mrow{grid-template-columns:32px minmax(0,1fr) auto}.mrow .mhash{display:none}.mrow .badge{width:32px;height:32px}}
-.devrow{grid-template-columns:repeat(auto-fit,minmax(360px,1fr))}
+.devrow,.minecol{grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+/* Mining und GPU stehen untereinander neben der Strom-Karte, oder mit ihr zusammen rechts neben der hohen Prognose */
+.minecol{display:grid;gap:16px;min-width:0;align-content:start}
+.minecol>.card{margin:0}
+@media (min-width:1100px) and (max-width:1799px){
+  .devrow:has(>.fccard):has(>.powercard):has(>.minecol){grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr}
+  .devrow:has(>.powercard)>.fccard{grid-row:1/span 2}
+}
 .agentform{display:grid;grid-template-columns:1fr auto;gap:12px 16px;align-items:end;margin-top:12px}
 .agentform .wide,.agentform .hint{grid-column:1/-1;margin:0}
 .agentform>button{grid-column:1/-1;justify-self:start}
@@ -1543,7 +1555,8 @@ svg rect[data-tip].on:not(.hit),svg circle[data-tip].on{filter:brightness(1.18);
   /* Folio und Desktop: Verlauf | Einnahmen, darunter Plattform-Liste | Diagramm | Aktivität */
   [data-style=folio] .dash>.folio{grid-column:1/span 8}
   [data-style=folio] .dash>.folio-grid{display:contents}
-  [data-style=folio] .dash>.folio-grid>.folio-side{grid-column:9/-1}
+  [data-style=folio] .dash>.folio-grid>.folio-col{display:contents}
+  [data-style=folio] .dash>.folio-grid .folio-side{grid-column:9/-1}
   [data-style=folio] .dash>.folio-grid>.folio-list{grid-column:1/span 4}
   [data-style=folio] .dash>.split{grid-column:5/-1}
   [data-style=folio] .dash>.split>.main{grid-column:span 5}
@@ -1551,12 +1564,23 @@ svg rect[data-tip].on:not(.hit),svg circle[data-tip].on{filter:brightness(1.18);
   [data-style=folio] .dash>.kpis{grid-column:1/-1;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:auto}
   /* Mining | Dein Jahr */
   .dash>.devrow{grid-column:1/span 6;margin-top:0;align-items:stretch}
-  .dash>.devrow>.minecard{align-content:start}
   .dash>.devrow~.yearcard{grid-column:7/-1}
   .dash>.devrow:not(:has(~.yearcard)){grid-column:1/-1}
-  @media (max-width:2299px){   /* Mining | Strom, darunter „Dein Jahr“ – zu dritt wäre es zu eng */
-    .dash>.devrow:has(>.minecard):has(>.powercard),.dash>.devrow:has(>.minecard):has(>.powercard)~.yearcard{grid-column:1/-1}
+  /* Prognose, Strom, Mining, GPU: ab drei Karten eine eigene Reihe, „Dein Jahr“ kommt darunter */
+  .dash>.devrow:has(>*+*+*),.dash>.devrow:has(>*+*+*)~.yearcard{grid-column:1/-1}
+  @media (max-width:2299px){   /* sonst schon ab zwei Karten – neben „Dein Jahr“ wäre es zu eng */
+    .dash>.devrow:has(>*+*),.dash>.devrow:has(>*+*)~.yearcard{grid-column:1/-1}
   }
+  /* Folio und Desktop, nach den vier Zeiträumen: Prognose | Strom, Mining, GPU, darunter „Dein Jahr“ */
+  [data-style=folio] .dash>:is(.devrow,.yearcard,#plattformen,.zeitcard,#auszahlungen),[data-style=folio] .dash .fccard{order:1}
+  [data-style=folio] .dash>.folio-grid .fccard{grid-column:1/span 5}
+  [data-style=folio] .dash:has(.fccard)>.devrow.devrow.devrow{grid-column:6/-1}
+  [data-style=folio] .dash:has(.fccard)>.devrow~.yearcard.yearcard{grid-column:1/-1}
+  [data-style=folio] .dash:has(.fccard):not(:has(>.devrow))>.yearcard{grid-column:6/-1}
+  /* ab 13 Plattformen ist die Liste so hoch wie zwei Reihen: Die Prognose rückt breit unter das Diagramm */
+  [data-style=folio] .dash:has(.frow:nth-of-type(13))>.folio-grid>.folio-list{grid-row:span 2}
+  [data-style=folio] .dash:has(.frow:nth-of-type(13))>.folio-grid .fccard{grid-column:5/-1}
+  [data-style=folio] .dash:has(.frow:nth-of-type(13))>.devrow.devrow.devrow{grid-column:1/-1}
   /* Plattform-Kacheln etwas breiter, die beiden Tabellen nebeneinander */
   .dash .tiles{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
   .dash>.zeitcard{grid-column:1/span 7}
@@ -1565,7 +1589,7 @@ svg rect[data-tip].on:not(.hit),svg circle[data-tip].on{filter:brightness(1.18);
 /* ab 2300 px (z. B. 2560 × 1440): bei Folio und Desktop rücken die vier Zeiträume mit nach oben */
 @media (min-width:2300px){
   [data-style=folio] .dash>.folio{grid-column:1/span 6}
-  [data-style=folio] .dash>.folio-grid>.folio-side{grid-column:7/span 3}
+  [data-style=folio] .dash>.folio-grid .folio-side{grid-column:7/span 3}
   /* die vier Zeiträume als schlanke Liste: links Name und Veränderung, rechts der Betrag */
   [data-style=folio] .dash>.kpis{grid-column:10/-1;grid-template-columns:minmax(0,1fr);grid-auto-rows:1fr;gap:14px}
   [data-style=folio] .dash>.kpis>.kpi{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"head val" "chg val";
@@ -1670,6 +1694,149 @@ svg rect[data-tip].on:not(.hit),svg circle[data-tip].on{filter:brightness(1.18);
 .pwshare .pcbar{flex:1 0 100%;height:8px}.pwshare a{text-underline-offset:3px}
 .pwshare .pcbar i{background:#f59e0b}.pwshare.high .pcbar i{background:#ea580c}.pwshare.over .pcbar i{background:#dc2626}
 @container (max-width:540px){.pwnow{max-width:none}}
-.devrow:has(.powercard){align-items:stretch}.devrow .minecard{align-content:start}
+.devrow:has(.powercard),.devrow:has(.fccard){align-items:stretch}.devrow .minecard{align-content:start}
 @container (max-width:330px){.pwtab{font-size:12.5px}.pwtab :is(th,td){padding-left:6px}}
 .licnote{text-align:center;margin:18px 0 6px}.licnote a{color:inherit}
+
+/* =====================================================================
+   Plattform hinzufügen: das kleine Fach in der Seitenleiste und die Auswahl (/hinzufuegen)
+   ===================================================================== */
+.addbox{display:flex;align-items:center;gap:11px;margin:-8px 2px 0;padding:9px 11px;border-radius:var(--r-md);color:var(--text);text-decoration:none;
+  background:var(--glass-2);border:1px dashed color-mix(in srgb,var(--text) 26%,transparent);transition:background .2s,border-color .2s}
+.addbox:hover,.addbox[aria-current]{color:var(--text);background:var(--glass-3);border-color:color-mix(in srgb,var(--text) 45%,transparent)}
+.addbox[aria-current]{border-style:solid}
+.addplus{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:10px;background:var(--accent);color:var(--ink)}
+.addname{min-width:0}
+.addname b{display:block;font-size:13px;font-weight:600;line-height:1.3}
+.addname small{display:block;font-size:11.5px;color:var(--muted)}
+.addlink{display:inline-flex;align-items:center;gap:6px;padding:7px 14px 7px 10px;border-radius:var(--pill);font-size:13px;font-weight:600;color:var(--text);text-decoration:none;text-shadow:none;
+  background:color-mix(in srgb,var(--solid) 78%,transparent);border:1px solid var(--line)}
+.addlink.addlink:hover{color:var(--text);background:var(--solid)}
+.sectionhead:has(.addlink) h2{margin-right:auto}
+.addlead{max-width:66ch;margin:-6px 0 0;font-size:14.5px;line-height:1.55;color:var(--soft)}
+.addsearch{position:relative;margin:0}
+.addsearch>svg{position:absolute;left:19px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+.addsearch input{box-sizing:border-box;width:100%;height:54px;padding:0 20px 0 50px;border-radius:18px;font-size:16px;color:var(--text);
+  background:color-mix(in srgb,var(--solid) 86%,transparent);border:1px solid var(--edge);outline:none;-webkit-appearance:none;appearance:none}
+.addsearch input::placeholder{color:var(--muted);opacity:1}
+.addsearch input:focus-visible{border-color:transparent;outline:2px solid color-mix(in srgb,var(--text) 70%,transparent)}
+.addgroups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.addgroups a{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:16px 16px 14px;border-radius:20px;color:var(--text);text-decoration:none;
+  background:color-mix(in srgb,var(--solid) 72%,transparent);border:1px solid var(--line);transition:background .2s,box-shadow .2s}
+.addgroups a:hover{color:var(--text);background:color-mix(in srgb,var(--solid) 92%,transparent)}
+.addgroups svg{margin-bottom:8px}
+.addgroups b{font-size:15px;font-weight:650;letter-spacing:-.01em}
+.addgroups span{font-size:12.5px;line-height:1.4;color:var(--soft)}
+.addgroups small{margin-top:auto;padding-top:8px;font-size:12px;color:var(--muted)}
+.addgroups small span{font-size:inherit;color:inherit}
+.addgroups a[aria-current]{background:var(--solid);border-color:transparent;box-shadow:0 0 0 2px var(--text)}
+.addgroups a:focus-visible{outline:2px solid #3b82f6;outline-offset:4px}
+.addlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px}
+.addlist>.addcard{position:relative;display:flex;align-items:flex-start;gap:14px;margin:0;padding:16px;border-radius:20px}
+.addlist>.addcard[hidden]{display:none}
+.addcard .badge{margin-top:1px}
+.addtxt{flex:1;min-width:0;display:grid;gap:3px}
+.addtxt b{font-size:15px;font-weight:650}
+.addtxt span{font-size:13px;line-height:1.42;color:var(--soft)}
+.addtxt small{font-size:12px;color:var(--muted)}
+.addopen{justify-self:start;position:relative;z-index:1;margin-top:5px;font-size:13px;font-weight:600;color:var(--text);text-decoration:underline;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,var(--text) 35%,transparent)}
+.addopen:hover{color:var(--text);text-decoration-color:currentColor}
+.addcard:not(.on) .addopen{display:none}
+.addcard form{margin:0;flex:none}
+.tick{all:unset;box-sizing:border-box;display:grid;place-items:center;width:28px;height:28px;border-radius:9px;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent;
+  border:2px solid color-mix(in srgb,var(--text) 38%,transparent);transition:background .18s,border-color .18s}
+.tick::after{content:"";position:absolute;inset:0;border-radius:20px}   /* die ganze Karte lässt sich antippen */
+.tick svg{opacity:0;transform:scale(.3) rotate(-14deg);transition:transform .32s cubic-bezier(.3,1.7,.5,1),opacity .12s}
+.addcard:hover .tick:not(:disabled){border-color:color-mix(in srgb,var(--text) 70%,transparent)}
+.tick[aria-checked=true],.addcard:hover .tick[aria-checked=true]{background:#1f9d57;border-color:#1f9d57}
+.tick[aria-checked=true] svg{opacity:1;transform:none}
+.tick:disabled{cursor:default;opacity:.45}
+.addcard:has(.tick:focus-visible){outline:2px solid #3b82f6;outline-offset:3px}
+.addnone{margin:0;color:var(--soft)}
+.addnone[hidden]{display:none}
+.addtoast{position:fixed;left:50%;bottom:26px;z-index:80;display:flex;align-items:center;gap:16px;max-width:min(560px,calc(100vw - 32px));padding:13px 20px;border-radius:16px;transform:translateX(-50%);
+  background:#14181f;color:#fff;font-size:14px;line-height:1.4;box-shadow:0 14px 44px rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.12);animation:addtoast .32s cubic-bezier(.2,.9,.3,1.2)}
+.addtoast[hidden]{display:none}
+.addtoast.bad{background:#8f1d1d}
+.addtoast a{flex:none;color:#fff;font-weight:650;text-underline-offset:3px}
+:root[data-desktop] .addtoast{bottom:104px}
+@keyframes addtoast{from{opacity:0;transform:translate(-50%,16px)}to{opacity:1;transform:translate(-50%,0)}}
+.pcbar.gpubar{display:block;height:9px;margin:4px 0 12px;border-radius:5px;overflow:hidden;background:rgba(127,127,127,.16)}
+.pcbar.gpubar i{background:var(--pc)}
+.gpucard p{margin:0}
+:root[data-tone=dark] .pftitle .badge[data-pf]{color:#fff;background:var(--pc);border-color:rgba(255,255,255,.4)}   /* auf dunklem Bild sonst kaum zu lesen */
+.freshgrid{align-items:start}
+.freshinfo .hideform{margin-top:16px}
+.freshcard h2,.freshinfo h2{margin-bottom:12px;font-size:17px}
+.freshinfo p{margin:0 0 12px;font-size:14px;line-height:1.55;color:var(--soft)}
+.freshinfo .hint{margin:0 0 12px;font-size:13px;line-height:1.5}
+.freshinfo .howto{font-size:13.5px;gap:7px}
+@media (max-width:1040px){.addgroups{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:761px){[data-style=frost] .addbox{justify-content:center;margin:0;padding:0;border:0;background:none}[data-style=frost] .addname{display:none}[data-style=frost] .addplus{width:42px;height:42px;border-radius:50%}}
+@media (max-width:760px){
+  .addbox{margin:0 0 0 auto;padding:0;border:0;background:none}
+  .addbox:hover,.addbox[aria-current]{background:none}
+  .addname{display:none}
+  .addplus{width:38px;height:38px;border-radius:50%}
+  .addgroups{gap:10px}
+  .addgroups a{padding:13px 13px 12px;border-radius:18px}
+  .addgroups svg{margin-bottom:4px}
+  .addgroups a>span{display:none}
+  .addgroups b{font-size:14px}
+  .addtoast{bottom:calc(92px + env(safe-area-inset-bottom));width:max-content}
+}
+@media (prefers-reduced-motion:reduce){.tick,.tick svg,.addtoast{transition:none;animation:none}}
+
+/* Die Markierung in der Seitenleiste gleitet mit (menu.js) */
+@media (min-width:761px){.side .nav{position:relative}}
+.navpill{position:absolute;left:0;top:0;z-index:0;box-sizing:border-box;pointer-events:none;transition:transform .38s cubic-bezier(.3,.95,.3,1),width .3s,height .3s}
+.navpill[hidden]{display:none}
+.nav :is(a,button){position:relative;z-index:1}
+:root .nav.nav.slides a[aria-current=page]{background:none;border-color:transparent;box-shadow:none}
+
+/* =====================================================================
+   Prognose: der Monat Tag für Tag, mit Spanne und Vormonat
+   ===================================================================== */
+.fccard{display:flex;flex-direction:column;gap:14px;--fcl:var(--fline,#10a56b)}
+.fcbody{flex:1;display:flex;flex-wrap:wrap;gap:14px 36px}   /* breite Karte: Zahlen und Auszahlungen rechts neben dem Verlauf */
+.fcmain{flex:999 1 420px;min-width:0;display:flex;flex-direction:column;gap:14px}
+.fcmore{flex:1 1 400px;min-width:0;display:flex;flex-direction:column;gap:14px}
+.fctop{display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px}
+.fcbig{font-family:var(--num);font-size:40px;line-height:1.05;font-weight:350;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.fctop p{flex:1 1 230px;max-width:60ch;margin:0;font-size:13px;line-height:1.45}
+.fcplot{flex:1 0 auto;min-height:198px;display:grid}
+.fcchart{display:block;width:calc(100% - 52px);height:calc(100% - 30px);min-height:160px;margin:4px 0 26px 52px;overflow:visible}
+.fcchart .fbase{stroke:var(--line);stroke-width:1;stroke-dasharray:3 5}
+.fcchart .flbl{fill:var(--muted);font-size:11.5px;font-family:var(--sans)}
+.fcchart path{fill:none;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.fcchart .fcdone{stroke:var(--fcl);stroke-width:2.6}
+.fcchart .fcahead{stroke:var(--fcl);stroke-width:2.6;stroke-dasharray:.1 6.5}
+.fcchart .fcband{fill:var(--fcl);fill-opacity:.16;stroke:none}
+.fcchart .fcprev{stroke:var(--muted);stroke-opacity:.6;stroke-width:1.6}
+.fcchart .fcnow{stroke:var(--fcl);stroke-opacity:.35;stroke-width:1}
+.fcchart .fcdot{fill:var(--fcl);stroke:var(--solid);stroke-width:2.5}
+.fcchart .fcgoal{fill:var(--solid);stroke:var(--fcl);stroke-width:2.5}
+.fcchart .fhit rect{fill:transparent}
+.fcchart .fhit line,.fcchart .fhit circle{opacity:0;transition:opacity .12s}
+.fcchart .fhit line{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 3}
+.fcchart .fhit circle{fill:var(--solid);stroke:var(--fcl);stroke-width:2.5}
+.fcchart .fhit:hover :is(line,circle),.fcchart .fhit.on :is(line,circle){opacity:1}
+.fclegend{display:flex;flex-wrap:wrap;gap:4px 18px;margin:-6px 0 0;padding:0;list-style:none}
+.fclegend li{display:flex;align-items:center;gap:7px}
+.fclegend li::before{content:"";width:18px;border-top:2.6px solid var(--fcl)}
+.fclegend .k2::before{border-top-style:dotted}
+.fclegend .k3::before{border-top:1.6px solid color-mix(in srgb,var(--muted) 70%,transparent)}
+.fcfacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(94px,1fr));gap:10px;margin:0}
+.fcfacts div{display:flex;flex-direction:column;justify-content:space-between;padding:10px 12px;border-radius:14px;background:rgba(127,127,127,.08)}
+.fcfacts dt{font-size:11.5px;color:var(--muted)}
+.fcfacts dd{margin:3px 0 0;font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.fcfacts .good{color:var(--ok)}.fcfacts .bad{color:var(--err)}
+.fcnext{margin:4px 0 -8px;font-size:13px;font-weight:650}
+.fcpay{display:grid;margin:0;padding:0;list-style:none}
+.fcpay li+li{border-top:1px solid var(--line)}
+.fcpay a{display:grid;grid-template-columns:10px minmax(0,1fr) auto minmax(64px,auto);gap:10px;align-items:center;padding:9px 0;font-size:13px;color:inherit;text-decoration:none}
+.fcpay a:hover .fcname{text-decoration:underline;text-underline-offset:3px}
+.fcname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fcpay b{text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+.fcstill{margin:0}
+@media (max-width:760px){.fcbig{font-size:34px}.fcchart{min-height:150px}}

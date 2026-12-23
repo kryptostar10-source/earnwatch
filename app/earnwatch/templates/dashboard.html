@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "_devices.html" import devchip %}
 {% from "_heat.html" import heatcard %}
+{% from "_mines.html" import minecard %}
+{% from "_forecast.html" import forecastcard %}
 {% block title %}Übersicht · EarnWatch{% endblock %}
 {% block cclass %} dash{% endblock %}
 {% block head %}{% if d.has_data %}<link rel="stylesheet" href="/live.css">{% endif %}{% endblock %}
@@ -10,6 +12,7 @@
 {% set pprev = {'today':'gestern','week':'Vorwoche','month':'Vormonat','year':'Vorjahr'} %}
 {% macro q(p, v) %}?period={{ p }}&amp;view={{ v }}&amp;range={{ folio_range }}{% endmacro %}
 {% set active = d.platforms|selectattr('configured')|list %}
+{% set folioish = ui_style in ('folio', 'desktop') %}
 
 <header class="pagehead">
   <div>
@@ -62,6 +65,7 @@
     </a>
     {% endfor %}{% endif %}{% endfor %}
   </div>
+  <div class="folio-col">
   <div class="card folio-side">
     <div class="cardhead"><h2>Einnahmen {{ plong[period] }}</h2>
       {% if d.growth is not none %}<span class="pill {{ 'ok' if d.growth >= 0 else 'err' }}">{{ '▲' if d.growth >= 0 else '▼' }} {{ '%.0f'|format(d.growth|abs) }} %</span>{% endif %}</div>
@@ -69,9 +73,11 @@
     <div class="folio-donut">{{ donut_svg }}{{ donut_legend }}</div>
     <dl class="folio-stats">
       <div><dt>Ø pro Tag</dt><dd>{{ money(d.avg_day) }}</dd></div>
-      <div><dt>Prognose Monat</dt><dd>{{ money(d.totals.forecast) }}</dd></div>
+      <div><dt>Prognose {{ month_name }}</dt><dd>{{ money(fc.month) if fc else '–' }}</dd></div>
       <div><dt>Ausgezahlt</dt><dd>{{ money(d.totals.paid_out) }}</dd></div>
     </dl>
+  </div>
+  {% if fc and folioish %}{{ forecastcard(fc, month_name) }}{% endif %}
   </div>
 </section>
 {% endif %}
@@ -79,7 +85,8 @@
 {% if not active %}
 <section class="card empty-state">
   <h2>Willkommen bei EarnWatch</h2>
-  <p>Trag unter <a href="/settings">Einstellungen</a> deine erste Plattform ein. Nach dem ersten Abruf füllt sich hier alles.</p>
+  <p>Such dir unter „Plattform hinzufügen“ aus, was du benutzt, und trag deine Zugangsdaten ein. Nach dem ersten Abruf füllt sich hier alles.</p>
+  <a class="btn primary" href="/hinzufuegen">Plattform hinzufügen</a>
 </section>
 {% endif %}
 
@@ -88,7 +95,7 @@
     <div class="top"><span>Guthaben gesamt</span><span class="tag">{{ active|length }} Plattform{{ '' if active|length == 1 else 'en' }}{% if d.devices.known %} · {{ d.devices.online }}{% if d.devices.online != d.devices.total %} / {{ d.devices.total }}{% endif %} Geräte online{% endif %}</span></div>
     <div>
       <div class="big live"><span class="st">{{ money(d.totals.balance) }}</span><span class="lv" aria-hidden="true"></span></div>
-      <div class="livetag"><span class="livedot dark"></span>live hochgerechnet · Ø {{ money(d.totals.d7_usd / 7 if d.totals.d7_usd is defined else 0) }} pro Tag</div>
+      <div class="livetag"><span class="livedot dark"></span>live hochgerechnet · Ø {{ money(fc.per_day if fc else 0) }} pro Tag</div>
     </div>
     {{ hero_svg }}
   </div>
@@ -106,7 +113,7 @@
     </div>
     <div class="minis">
       <div class="mini"><span>Ø pro Tag</span><b>{{ money(d.avg_day) }}</b></div>
-      <div class="mini"><span>Prognose Monat</span><b>{{ money(d.totals.forecast) }}</b></div>
+      <div class="mini"><span>Prognose {{ month_name }}</span><b>{{ money(fc.month) if fc else '–' }}</b></div>
       <div class="mini"><span>Ausgezahlt</span><b>{{ money(d.totals.paid_out) }}</b></div>
     </div>
     <div class="sharewrap">
@@ -207,25 +214,9 @@
   </div>
 </section>
 
-{% set mines = [] %}
-{% if duino and duino.configured %}{% set _ = mines.append({'id': 'duinocoin', 'name': 'Duino-Coin', 'p': duino, 'on': duino.info.miner|default(0), 'all': duino.info.miner|default(0), 'hr': duino.info.hashrate|default(0), 'unit': 'DUCO', 'shares': (duino.info.shares|default({})).today, 'stotal': (duino.info.shares|default({})).total}) %}{% endif %}
-{% if dgb %}{% set _ = mines.append({'id': 'digibyte', 'name': 'DigiByte', 'p': dgb, 'on': dgb.info.online|default(0), 'all': dgb.info.geraete|default(0), 'hr': dgb.info.hashrate|default(0), 'unit': 'DGB'}) %}{% endif %}
-{% if unm %}{% set _ = mines.append({'id': 'unmineable', 'name': 'unMineable', 'p': unm, 'on': unm.info.online|default(0), 'all': unm.info.geraete|default(0), 'hr': unm.info.hashrate|default(0), 'unit': unm.unit}) %}{% endif %}
-{% if mines or strom %}
+{% if mines.crypto or mines.gpu or strom or fc and not folioish %}
 <section class="devrow">
-  {% if mines %}
-  <section class="card sm minecard">
-    <div class="cardhead"><h2>Mining</h2><span class="muted small">{{ mines|sum(attribute='on') }} Miner online</span></div>
-    {% for m in mines %}
-    <a class="mrow" href="/p/{{ m.id }}"{% if m.id == 'duinocoin' %} data-duco{% endif %}>
-      <span class="badge" data-pf="{{ m.id }}">{{ m.p.short|default(m.name[:2]) }}</span>
-      <span class="mname"><b>{{ m.name }}</b><span class="muted small"><i class="mdot{% if m.on %} on{% endif %}"></i>{{ m.on }}{% if m.all and m.all != m.on %} / {{ m.all }}{% endif %} online</span>{% if m.shares is defined and m.shares is not none %}<span class="muted small mshares">✓ <span data-d="today">{{ '{:,}'.format(m.shares)|replace(',', '.') }}</span> Shares heute<span class="mstot">Σ <span data-d="total">{{ '{:,}'.format(m.stotal or 0)|replace(',', '.') }}</span> gesamt</span></span>{% endif %}</span>
-      <span class="mhash"><b{% if m.id == 'duinocoin' %} data-d="hr"{% endif %}>{{ hashfmt(m.hr) }}</b><span class="muted small">{% if m.shares is defined and m.shares is not none %}✓ <span data-d="today">{{ '{:,}'.format(m.shares)|replace(',', '.') }}</span> Shares heute · <span data-d="total">{{ '{:,}'.format(m.stotal or 0)|replace(',', '.') }}</span> gesamt{% else %}Hashrate{% endif %}</span></span>
-      <span class="mbal"><b>{{ amount(m.p.balance, m.unit) }}</b><span class="muted small">{% if m.p.fac %}≈ {{ money((m.p.balance or 0) * m.p.fac) }}{% else %}Guthaben{% endif %}</span></span>
-    </a>
-    {% endfor %}
-  </section>
-  {% endif %}
+  {% if fc and not folioish %}{{ forecastcard(fc, month_name) }}{% endif %}
   {% if strom %}
   {% macro kwh(v) %}{{ ('%.2f' if v < 10 else '%.1f')|format(v)|replace('.', ',') }} kWh{% endmacro %}
   <section class="card sm powercard" aria-labelledby="strom-h">
@@ -254,6 +245,12 @@
     </div>
   </section>
   {% endif %}
+  {% if mines.crypto or mines.gpu %}
+  <div class="minecol">
+    {% if mines.crypto %}{{ minecard(mines.crypto, 'crypto') }}{% endif %}
+    {% if mines.gpu %}{{ minecard(mines.gpu, 'gpu') }}{% endif %}
+  </div>
+  {% endif %}
 </section>
 {% endif %}
 
@@ -263,6 +260,7 @@
   <div class="cardhead sectionhead">
     <h2>Plattformen</h2>
     <span class="small muted">Zuwachs: {{ plong[period] }}</span>
+    <a class="addlink" href="/hinzufuegen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Hinzufügen</a>
   </div>
   {% for gid, gname in categories %}{% set gp = d.platforms|selectattr('cat', 'equalto', gid)|list %}{% if gp %}
   <div class="cathead"><h3>{{ gname }}</h3><span class="muted small">{{ gp|length }}</span></div>
@@ -274,7 +272,7 @@
         <span class="badge" data-pf="{{ p.id }}">{{ p.short }}</span>
         <div class="ttl">
           <b>{{ p.name }} <span class="chev" aria-hidden="true">›</span></b>
-          <span>{% if p.lifetime %}an JumpTask gesendet{% elif p.manual %}manuell eingetragen{% elif p.info.modus is defined %}Modus: {{ p.info.modus }}{% elif p.unit not in ('USD', 'Punkte') and p.fac %}≈ {{ money(p.balance * p.fac) if p.balance is not none else '–' }}{% elif p.unit == 'Punkte' %}Punkte{% if p.info.art is defined %} · {{ p.info.art }}{% endif %}{% else %}{{ p.unit }}{% endif %}</span>
+          <span>{% if p.lifetime and p.unit == 'USD' %}an JumpTask gesendet{% elif p.lifetime %}{{ p.lifetime_text }}{% elif p.manual %}manuell eingetragen{% elif p.info.modus is defined %}Modus: {{ p.info.modus }}{% elif p.unit not in ('USD', 'Punkte') and p.fac %}≈ {{ money(p.balance * p.fac) if p.balance is not none else '–' }}{% elif p.unit == 'Punkte' %}Punkte{% if p.info.art is defined %} · {{ p.info.art }}{% endif %}{% else %}{{ p.unit }}{% endif %}</span>
         </div>
         </a>
         {% if not p.configured %}<span class="pill dim">aus</span>
@@ -296,7 +294,7 @@
       {% if p.progress is not none and p.info.modus != 'JumpTask' %}
       <div class="goal">
         <progress max="1" value="{{ p.progress }}" aria-label="Fortschritt bis zur Auszahlung"></progress>
-        <span class="small muted">{{ '%d'|format(p.progress*100) }} % bis zur Auszahlung ({{ money(p.min_payout) }})</span>
+        <span class="small muted">{{ '%d'|format(p.progress*100) }} % bis zur Auszahlung ({{ limit(p.min_payout, p.unit) }})</span>
       </div>
       {% endif %}
       {% endif %}
@@ -305,11 +303,11 @@
       <form method="post" action="/settings/{{ p.id }}" class="manual">
         <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/">
         <label class="sr-only" for="m-{{ p.id }}">Neuer Kontostand {{ p.name }}</label>
-        <input id="m-{{ p.id }}" name="balance" inputmode="decimal" placeholder="Stand in $" required>
+        <input id="m-{{ p.id }}" name="balance" inputmode="decimal" placeholder="Stand in {{ '$' if p.unit == 'USD' else p.unit }}" required>
         <button class="btn sm">Eintragen</button>
       </form>
       {% elif not p.configured %}
-      <p class="small muted">In den <a href="/settings#{{ p.id }}">Einstellungen</a> einrichten.</p>
+      <p class="small muted"><a href="/p/{{ p.id }}">Jetzt einrichten</a></p>
       {% endif %}
 
       {% if p.configured %}

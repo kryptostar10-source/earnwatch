@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Plattform hinzufügen · EarnWatch{% endblock %}
+{% macro gicon(g) %}<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {%- if g == 'bandwidth' %}<path d="M4 18v-3M9 18v-7M14 18V8M19 18V4"/>
+  {%- elif g == 'apps' %}<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M6.5 6.6h.01M9.5 6.6h.01"/>
+  {%- elif g == 'gpu' %}<rect x="3" y="7" width="18" height="10" rx="2"/><circle cx="9" cy="12" r="2.4"/><circle cx="15.5" cy="12" r="2.4"/><path d="M6 17v2.5M10 17v2.5"/>
+  {%- else %}<path d="M5 10.5C8 6 13 4 19 5M12.5 7.5L4 19l1.8 1.6L15 9.8"/>{% endif %}</svg>{% endmacro %}
+{% block content %}
+<script src="/static/hinzufuegen.js?v={{ asset_v }}" defer></script>
+<header class="pagehead">
+  <div>
+    <div class="date"><span data-shown>{{ shown_n }}</span> von {{ all_n }} sind dabei</div>
+    <h1>Plattform hinzufügen</h1>
+  </div>
+</header>
+<p class="addlead">{% if status.mirror %}Das ist ein Nur-Lese-Spiegel: Neue Plattformen fügst du im Original hinzu, hier kannst du sie nur aus- und wieder einblenden.
+  {%- else %}Setz ein Häkchen, und die Plattform ist dabei. Nimmst du es weg, verschwindet sie wieder – was EarnWatch schon gemessen hat, bleibt gespeichert.{% endif %}</p>
+
+<form class="addsearch" method="get" action="/hinzufuegen" role="search">
+  <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20.5 20.5L16 16"/></svg>
+  <label class="sr-only" for="addq">Plattform suchen</label>
+  <input id="addq" name="q" type="search" value="{{ q }}" maxlength="60" placeholder="Name oder Coin suchen" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
+</form>
+<nav class="addgroups" aria-label="Gruppe wählen">
+  {% for g in groups %}
+  <a href="/hinzufuegen?g={{ g.id }}" data-g="{{ g.id }}"{% if group == g.id %} aria-current="true"{% endif %}>
+    {{ gicon(g.id) }}<b>{{ g.name }}</b><span>{{ g.text }}</span><small><span data-on>{{ g.on }}</span> von {{ g.n }} dabei</small></a>
+  {% endfor %}
+</nav>
+
+<div class="addlist" data-csrf="{{ csrf }}">
+  {% for p in items %}
+  <article class="card sm addcard{% if p.on %} on{% endif %}" id="add-{{ p.id }}" data-g="{{ p.cat }}" data-s="{{ p.search }}"{% if not p.match %} hidden{% endif %}>
+    <span class="badge" data-pf="{{ p.id }}">{{ p.short }}</span>
+    <div class="addtxt">
+      <b>{{ p.name }}</b>
+      <span>{{ p.text }}</span>
+      <small>{{ 'Von Hand' if p.manual else 'Automatisch' }} · {{ 'Auszahlung ab ' ~ p.min if p.min else p.unit }}</small>
+      <a class="addopen" href="/p/{{ p.id }}">Seite öffnen</a>
+    </div>
+    <form method="post" action="/settings/platform">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="platform" value="{{ p.id }}"><input type="hidden" name="on" value="{{ 0 if p.on else 1 }}">
+      <button class="tick" role="checkbox" aria-checked="{{ 'true' if p.on else 'false' }}" aria-label="{{ p.name }}"{% if status.mirror and not p.on and not p.hidden %} disabled{% endif %}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.6 4.6L19 7.5"/></svg></button>
+    </form>
+  </article>
+  {% endfor %}
+</div>
+<p class="card addnone"{% if items|selectattr('match')|list %} hidden{% endif %}>Dazu gibt es nichts. Such nach einem Namen, einem Coin oder zum Beispiel „Proxy“, „GPU“ oder „automatisch“.</p>
+<div class="addtoast" role="status" aria-live="polite" hidden></div>
+{% endblock %}

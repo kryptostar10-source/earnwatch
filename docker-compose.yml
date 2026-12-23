@@ -39,7 +39,7 @@ services:
 
   # --- HTTPS-Eingang mit eigener IP im Heimnetz -----------------------------
   caddy:
-    image: caddy:2.10-alpine
+    image: caddy:2.11-alpine
     container_name: earnwatch-caddy
     restart: unless-stopped
     depends_on: [earnwatch]
