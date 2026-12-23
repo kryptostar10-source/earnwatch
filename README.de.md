@@ -95,11 +95,11 @@ Nur-Lese-Spiegel für einen zweiten Server, nächtliche Backups.
 
 ## Unterstützte Plattformen
 
-**Diese 41 liest EarnWatch selbst ab:**
+**Diese 42 liest EarnWatch selbst ab:**
 
 | | Plattform | Was EarnWatch braucht |
 |---|---|---|
-| 🌐 | **Honeygain** (+ JumpTask), **Earn.fm**, **Repocket** | E-Mail + Passwort |
+| 🌐 | **Honeygain** (+ JumpTask), **Earn.fm**, **Repocket**, **ProxyBase** | E-Mail + Passwort |
 | 🌐 | **Pawns.app** ¹ | E-Mail + Passwort |
 | 🌐 | **Bitping** | E-Mail + Passwort (oder Token) |
 | 🌐 | **EarnApp** | Browser-Cookie `oauth-refresh-token` |
@@ -120,9 +120,9 @@ Nur-Lese-Spiegel für einen zweiten Server, nächtliche Backups.
 | ⛏️ | **DigiByte** (HMPool), **SupportXMR**, **XMRig** (MoneroOcean), **OCEAN**, **2Miners** (Ethereum Classic), **HeroMiners** (Kaspa), **SRBMiner** (Pearl) | Nur Wallet-Adresse |
 | ⛏️ | **Kryptex** mit zwölf Pools: Monero, Tari (RandomX und Cuckaroo29), Ethereum Classic, Ravencoin, Ergo, Conflux, Nexa, Pearl, Quai, Quantus, Xelis | Nur Wallet-Adresse |
 
-**Bei diesen 22 trägst du den Stand selbst ein**, weil es keine brauchbare Schnittstelle gibt:
+**Bei diesen 21 trägst du den Stand selbst ein**, weil es keine brauchbare Schnittstelle gibt:
 
-- 🌐 ProxyLite, ProxyBase, ProxyBase Markets, URnetwork, Sia (hostd)
+- 🌐 ProxyLite, ProxyBase Markets, URnetwork, Sia (hostd)
 - 🧩 Wipter, Bytebenefit, Dawn Internet, Deeper Network, eBesucher, Helium, Nodle, PassiveApp, Sentinel dVPN, Spide,
   Teneo Protocol, Titan Network, UpRock
 - 🎮 Flux, Golem Network, io.net, Nosana

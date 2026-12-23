@@ -10,6 +10,7 @@ Kurse der Coins holt prices.py für alle zusammen.
 from __future__ import annotations
 
 import datetime as dt
+import http.cookiejar
 import ipaddress
 import math
 import re
@@ -19,7 +20,7 @@ import urllib.request
 import zlib
 from functools import partial
 
-from .fetch import CollectError, Result, _json, _opener, _request
+from .fetch import CollectError, Result, _device_info, _device_list, _json, _opener, _request, _safe_devices
 
 _MISSING = "{} fehlt in der Antwort – hat der Anbieter etwas geändert?"
 
@@ -193,6 +194,65 @@ def _anyone(creds: dict):
             raise CollectError(f"Anyone kennt das Relay {p[:8]}… nicht")
         total += _num(d.get("reward"), "Die Belohnung") / 1e18
     return total, {}
+
+
+# ProxyBase (peer.proxybase.org): Der Zugangstoken verbindet nur Geräte – das Guthaben gibt ProxyBase allein nach der
+# Anmeldung im Dashboard heraus (getestet: mit dem Token antwortet die Schnittstelle immer „Anmeldung erforderlich“).
+# Darum meldet sich EarnWatch wie die Webseite an, liest Guthaben und Geräte und meldet sich wieder ab.
+_PB = "https://peer.proxybase.org"
+
+
+def _cloudflare(st: int, raw: bytes) -> bool:
+    head = raw[:3000].lower()
+    return st in (403, 429, 503) and (b"cloudflare" in head or b"just a moment" in head or b"cf-chl" in head)
+
+
+def _proxybase(creds: dict):
+    email, password = (creds.get("email") or "").strip().lower(), creds.get("password") or ""
+    if not email or not password:
+        raise CollectError("Bitte E-Mail und Passwort von peer.proxybase.org eintragen")
+    jar = http.cookiejar.CookieJar()
+    op = _opener(jar)
+    st, raw, _ = _request(op, f"{_PB}/dashboard/login", accept="text/html", headers={"Referer": f"{_PB}/"}, error_body=True)
+    if _cloudflare(st, raw):
+        raise CollectError("ProxyBase lässt Abrufe vom Server gerade nicht durch (Cloudflare-Schutz) – nächster Versuch beim nächsten Abruf")
+    csrf = next((c.value for c in jar if c.name == "auth_csrf"), "")
+    if not csrf:   # ohne dieses Sicherheits-Cookie nimmt ProxyBase keine Anmeldung an
+        raise CollectError(f"ProxyBase-Anmeldeseite nicht wie erwartet (HTTP {st}) – nächster Versuch beim nächsten Abruf")
+    head = {"Origin": _PB, "Referer": f"{_PB}/dashboard/login"}
+    st, raw, _ = _request(op, f"{_PB}/dashboard/auth/login", method="POST", body={"email": email, "password": password},
+                          headers=head | {"X-CSRF-Token": csrf}, error_body=True)
+    if not 200 <= st < 300:
+        if _cloudflare(st, raw):
+            raise CollectError("ProxyBase lässt Abrufe vom Server gerade nicht durch (Cloudflare-Schutz) – nächster Versuch beim nächsten Abruf")
+        try:
+            d = _dict(_json(raw))
+        except CollectError:
+            d = {}
+        if d.get("requireVerification"):
+            raise CollectError("ProxyBase: Bitte erst deine E-Mail-Adresse bei ProxyBase bestätigen, dann klappt die Anmeldung")
+        if "csrf" in str(d.get("message") or "").lower():
+            raise CollectError("ProxyBase hat das Sicherheits-Token der Anmeldung abgelehnt – nächster Versuch beim nächsten Abruf")
+        if st == 429:
+            raise CollectError("ProxyBase bremst gerade Anmeldungen – nächster Versuch beim nächsten Abruf")
+        if st in (400, 401, 403, 404):
+            raise CollectError("Anmeldung fehlgeschlagen – E-Mail oder Passwort falsch")
+        raise CollectError(f"ProxyBase-Anmeldung nicht möglich (HTTP {st})")
+    api = {"Referer": f"{_PB}/dashboard/"}
+    try:
+        d = _get(op, f"{_PB}/dashboard/api/peers/get-balance", "ProxyBase", headers=api,
+                 login="ProxyBase hat die Anmeldung nicht angenommen – bitte E-Mail und Passwort prüfen")
+        data = _dict(_dict(d).get("data"))
+        bal = _num(data.get("current"))
+        info = _safe_devices(lambda: _device_info(_device_list(
+            _get(op, f"{_PB}/dashboard/api/peers/get-active-devices", "ProxyBase", headers=api))))
+    finally:   # Sitzung wieder beenden (wie „Abmelden“ auf der Webseite); klappt das nicht, läuft sie von selbst ab
+        logout = next((c.value for c in jar if c.name == "csrf_token"), "")
+        try:
+            _request(op, f"{_PB}/dashboard/auth/logout", method="POST", body={}, headers=api | {"Origin": _PB, "X-CSRF-Token": logout})
+        except CollectError:
+            pass
+    return bal, info
 
 
 # --- Eigene Nodes im Heimnetz: Storj und MystNodes ---------------------------
@@ -539,7 +599,13 @@ SERVICES: dict[str, dict] = {
         "Anyone meldet nur die Summe aller Belohnungen, darum zählt sie nicht zum Guthaben.",
         coin="airtor-protocol", lifetime=True, lifetime_text="Belohnungen insgesamt"),
     "proxylite": _hand("bandwidth", "ProxyLite", "PL", "#0EA5E9", "USD", "Teilt deine Leitung als Proxy.", "https://proxylite.ru/", min_payout=5.0),
-    "proxybase": _hand("bandwidth", "ProxyBase", "PB", "#64748B", "USD", "Proxy-Netz mit kleiner Auszahlungsgrenze.", "https://peer.proxybase.org/", min_payout=0.2),
+    "proxybase": _auto(
+        "bandwidth", "ProxyBase", "PB", "#64748B", "USD", "Proxy-Netz mit kleiner Auszahlungsgrenze.",
+        "https://peer.proxybase.org/dashboard", _proxybase,
+        [{"key": "email", "label": "E-Mail", "type": "email", "required": True}, _pass("password", "Passwort")],
+        "Gleiche Anmeldung wie auf peer.proxybase.org. Der Zugangstoken reicht dafür leider nicht: Er verbindet nur deine "
+        "Geräte, das Guthaben zeigt ProxyBase erst nach der Anmeldung. EarnWatch meldet sich bei jedem Abruf an und wieder ab "
+        "und zeigt auch, wie viele deiner Geräte online sind.", min_payout=0.2),
     "proxybasexyz": _hand("bandwidth", "ProxyBase Markets", "PX", "#1D4ED8", "USD", "Marktplatz für Bandbreite, bezahlt in USDC.", "https://proxybase.xyz/", min_payout=1.0),
     "urnetwork": _hand("bandwidth", "URnetwork", "UR", "#0D9488", "USD", "Offenes VPN-Netz, bezahlt für geteilte Leitung.", "https://ur.io/"),
     "sia": _hand("bandwidth", "Sia (hostd)", "SC", "#1EB854", "SC", "Vermietet freien Speicherplatz im Sia-Netz.", "https://sia.tech/", "aus der hostd-Oberfläche", coin="siacoin"),
