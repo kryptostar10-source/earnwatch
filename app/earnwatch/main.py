@@ -32,7 +32,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 from markupsafe import Markup
 
-from . import (achievements, agents, auth, backup, icons, mining, mirror, prices, wallpaper, webauthn, charts, config, db, events, fx,
+from . import (achievements, agents, auth, backup, icons, lockdown, mining, mirror, prices, wallpaper, webauthn, charts, config, db, events, fx,
                notify, stats, totp, walls)
 from .collectors import CATEGORIES, CATEGORY_TEXT, PLATFORMS
 from .services import SERVICES
@@ -1943,6 +1943,7 @@ async def healthz(request: Request):
 
 @contextlib.asynccontextmanager
 async def lifespan(app):
+    lockdown.activate()   # ab hier kann der Prozess keine Programme mehr starten
     db.init()
     if db.user_count() == 0:
         if config._read_secret("EW_SETUP_TOKEN"):

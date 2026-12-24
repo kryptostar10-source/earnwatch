@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.20.1"
+version: "1.20.2"
 port: 3925
 path: ""
 dependencies: []
@@ -35,6 +35,5 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-desktop.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-iphone.jpg
 releaseNotes: >-
-  ProxyBase is now fetched automatically: sign in once with your ProxyBase email and password
-  (stored encrypted) and EarnWatch reads your balance and how many of your devices are online.
-  The access token alone cannot read earnings.
+  Security update: once started, EarnWatch can no longer run any other program (kernel lock), and
+  the image no longer contains a shell or package manager. All packages updated and checked by checksum.

@@ -1,0 +1,8 @@
+# Schlägt Updates automatisch als Pull Request vor. Übernommen wird nichts ohne deine Zustimmung.
+version: 2
+updates:
+  - {package-ecosystem: pip, directory: /app, schedule: {interval: weekly}, groups: {python: {patterns: ["*"]}}}
+  - {package-ecosystem: docker, directory: /app, schedule: {interval: weekly}}
+  - {package-ecosystem: github-actions, directory: /, schedule: {interval: weekly}, groups: {actions: {patterns: ["*"]}}}
+  - {package-ecosystem: npm, directory: /desktop, schedule: {interval: monthly}}
+  - {package-ecosystem: cargo, directory: /desktop/src-tauri, schedule: {interval: monthly}, groups: {rust: {patterns: ["*"]}}}
