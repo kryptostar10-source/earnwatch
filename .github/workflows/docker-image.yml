@@ -1,21 +1,90 @@
-# Baut das EarnWatch-Image für Umbrel & Co. (Intel/AMD + Raspberry Pi) und legt es auf ghcr.io ab.
+# Baut das EarnWatch-Image (Intel/AMD + Raspberry Pi), prüft es und legt es erst danach auf ghcr.io ab.
+# Bei einem Pull Request wird nur gebaut und geprüft, nichts veröffentlicht.
 name: Docker-Image
 on:
   push:
     branches: [main]
     paths: ["app/**", ".github/workflows/docker-image.yml"]
+  pull_request:
+    paths: ["app/**", "docker-compose.yml", "restore.sh", "backup.sh", ".github/workflows/docker-image.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  build:
+  # Erst prüfen: Startet das Image abgesichert? Bekannte Lücken? Viren?
+  pruefen:
     runs-on: ubuntu-latest
     # Fremde Bausteine auf einen festen Stand gesetzt: So kann niemand über ein verschobenes Versionsschild etwas ins Image einschleusen
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262   # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Image bauen
+        run: docker build --pull -t earnwatch:local app
+      - name: Abgesichert starten und testen
+        run: |
+          set -euo pipefail
+          printf 'EW_IP=192.0.2.10\nEW_SUBNET=192.0.2.0/24\nEW_GATEWAY=192.0.2.1\nEW_PARENT_IF=eth0\nEW_SETUP_TOKEN=nur-fuer-den-test\n' > .env
+          docker compose up -d --no-build earnwatch
+          for i in $(seq 30); do docker compose exec -T earnwatch python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/healthz',timeout=2)" 2>/dev/null && break; sleep 1; done
+          docker compose logs earnwatch
+          docker compose logs earnwatch | grep -q 'Programmsperre aktiv'
+          for p in sh bash perl apt dpkg pip su; do
+            if docker compose exec -T earnwatch "$p" --version >/dev/null 2>&1; then echo "::error::$p ist noch im Image"; exit 1; fi
+          done
+          docker compose exec -T earnwatch python - <<'PY'
+          import os
+          for p in ("/app/x", "/usr/bin/x"):
+              try:
+                  open(p, "w")
+                  raise SystemExit(f"{p} ist beschreibbar")
+              except OSError:
+                  pass
+          open("/tmp/x", "w").write("#!/usr/local/bin/python\n")
+          os.chmod("/tmp/x", 0o700)
+          try:
+              os.execv("/tmp/x", ["x"])
+          except PermissionError:
+              print("Ausführen aus /tmp gesperrt")
+          PY
+          # Backup und Wiederherstellung müssen ohne Shell im Image weiter gehen
+          sudo env EW_BACKUP_DIR=/tmp/ewb bash backup.sh
+          B=$(sudo sh -c 'ls /tmp/ewb/*.tar.gz')
+          echo j | sudo bash restore.sh "$B"
+          for i in $(seq 40); do [ "$(docker inspect -f '{{.State.Health.Status}}' earnwatch)" = healthy ] && break; sleep 3; done
+          docker inspect -f '{{.State.Health.Status}}' earnwatch | grep -qx healthy
+          docker compose exec -T earnwatch python -c "import os; [print(f, oct(os.stat('/data/'+f).st_mode), os.stat('/data/'+f).st_uid) for f in ('earnwatch.db','.session.key')]"
+          docker compose down -v
+      - name: Bekannte Sicherheitslücken suchen (Grype)
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6   # v7.4.3
+        with:
+          image: earnwatch:local
+          only-fixed: true
+          severity-cutoff: high
+          output-format: table
+      - name: Virenscan (ClamAV) – Quellcode und fertiges Image
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q && sudo apt-get install -y -q clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --quiet
+          mkdir -p "$RUNNER_TEMP/image"
+          docker export "$(docker create earnwatch:local)" | tar x -C "$RUNNER_TEMP/image" --exclude='dev/*'
+          clamscan -r -i --exclude-dir='/\.git$' . "$RUNNER_TEMP/image"
+
+  veroeffentlichen:
+    needs: pruefen
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
       - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130   # v3.7.0
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f   # v3.12.0
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9   # v3.7.0
@@ -27,6 +96,7 @@ jobs:
         with:
           context: app
           platforms: linux/amd64,linux/arm64
+          pull: true
           push: true
           provenance: false
           # Unveränderte Schichten (Bilder, Python-Pakete) aus dem letzten Image übernehmen – Updates laden dann nur das Neue

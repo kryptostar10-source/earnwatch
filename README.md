@@ -657,6 +657,7 @@ EarnWatch is built with security in mind from the ground up:
 | **Fetching** | Only fixed HTTPS addresses of the providers, redirects to other servers are blocked. Your own nodes (Storj, MystNodes) only via IP addresses from your home network or Tailscale |
 | **Web protection** | Every form needs a secret token (CSRF) and its origin is checked. Strict CSP: JavaScript **only from EarnWatch's own bundled files** – nothing third-party, nothing inline |
 | **Container** | EarnWatch runs without root, with a read-only file system and **no access to Docker** |
+| **Malware** | Once started, the EarnWatch process **cannot run any other program** (kernel lock); the image has no shell and no package manager. Packages are only installed if their checksum matches; code and images are scanned for viruses and known vulnerabilities on every change and weekly |
 | **Earning apps** | Run in their own network and are blocked from your home network by the **LAN lock** |
 | **First setup** | The first account can only be created with the secret setup token |
 

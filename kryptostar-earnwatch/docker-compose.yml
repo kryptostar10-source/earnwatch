@@ -16,7 +16,7 @@ services:
     restart: on-failure
     read_only: true
     tmpfs:
-      - /tmp
+      - /tmp:size=16m,mode=1777,noexec,nosuid,nodev
     cap_drop:
       - ALL
     security_opt:

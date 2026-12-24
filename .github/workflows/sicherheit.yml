@@ -1,0 +1,82 @@
+# Sicherheits-Prüfung: bei jeder Änderung und jeden Montag automatisch.
+name: Sicherheit
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pakete:
+    name: Pakete und Code
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python-Pakete auf bekannte Lücken prüfen
+        run: pipx run pip-audit --require-hashes --disable-pip -r app/requirements.txt
+      - name: Python-Code auf gefährliche Stellen prüfen
+        # B704: Markup() – Diagramme maskieren Texte selbst. B310/B323: PC-Agent, bewusst nur im Heimnetz gelockert
+        run: pipx run bandit -q -r app -ll -s B704,B310,B323
+      - name: Desktop-App – npm und Rust
+        run: |
+          (cd desktop && npm audit --package-lock-only)
+          cargo install cargo-audit --locked --quiet
+          cargo audit -f desktop/src-tauri/Cargo.lock
+      - name: Shell-Skripte
+        run: shellcheck -S error ./*.sh desktop/*.sh
+
+  codeql:
+    name: CodeQL (${{ matrix.sprache }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        sprache: [python, javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c   # v4.39.7
+        with:
+          languages: ${{ matrix.sprache }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c   # v4.39.7
+
+  # Die Earn-Apps sind fremde Programme ohne offenen Quellcode: hier nur scannen, nie starten.
+  earn-apps:
+    name: Virenscan ${{ matrix.image }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - honeygain/honeygain:latest
+          - fazalfarhan01/earnapp:lite
+          - iproyal/pawns-cli:latest
+          - earnfm/earnfm-client:latest
+          - caddy:2.11-alpine
+          - tailscale/tailscale:stable
+    steps:
+      - name: Image laden und mit ClamAV prüfen
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q && sudo apt-get install -y -q clamav
+          sudo systemctl stop clamav-freshclam || true
+          sudo freshclam --quiet
+          docker pull -q "$IMAGE"
+          docker inspect -f 'Stand: {{.Created}}  {{index .RepoDigests 0}}' "$IMAGE"
+          mkdir "$RUNNER_TEMP/image"
+          docker export "$(docker create "$IMAGE" x)" | sudo tar x -C "$RUNNER_TEMP/image" --exclude='dev/*'
+          sudo clamscan -r -i "$RUNNER_TEMP/image"

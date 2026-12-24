@@ -662,6 +662,7 @@ EarnWatch ist von Grund auf auf Sicherheit gebaut:
 | **Abrufe** | Nur feste HTTPS-Adressen der Anbieter, Weiterleitungen zu fremden Servern sind gesperrt. Eigene Nodes (Storj, MystNodes) nur über IP-Adressen aus dem Heimnetz oder von Tailscale |
 | **Web-Schutz** | Jedes Formular braucht einen geheimen Schlüssel (CSRF) und wird auf Herkunft geprüft. Strenge CSP: JavaScript **nur aus den mitgelieferten EarnWatch-Dateien** – nichts Fremdes, nichts direkt in der Seite |
 | **Container** | EarnWatch läuft ohne Root-Rechte, mit schreibgeschütztem Dateisystem und **ohne Zugriff auf Docker** |
+| **Schadsoftware** | Der EarnWatch-Prozess kann nach dem Start **keine anderen Programme ausführen** (Kernel-Sperre), im Image gibt es keine Shell und keine Paketverwaltung. Pakete werden nur mit passender Prüfsumme eingebaut; Code und Images werden bei jeder Änderung und wöchentlich auf Viren und bekannte Lücken geprüft |
 | **Earn-Apps** | Laufen in einem eigenen Netz und dürfen per **LAN-Sperre** nicht in dein Heimnetz |
 | **Ersteinrichtung** | Das erste Konto lässt sich nur mit dem geheimen Einrichtungs-Token anlegen |
 
