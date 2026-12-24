@@ -11,7 +11,7 @@ if [ -z "$FILE" ]; then
 fi
 [ -f "$FILE" ] || { echo "Datei nicht gefunden: $FILE"; exit 1; }
 gzip -t "$FILE"
-tar tzf "$FILE" | grep -qx "earnwatch.db" || { echo "Das ist kein EarnWatch-Backup"; exit 1; }
+tar tzf "$FILE" | grep -x "earnwatch.db" >/dev/null || { echo "Das ist kein EarnWatch-Backup"; exit 1; }
 read -rp "Aktuelle Daten werden durch das Backup ersetzt. Fortfahren? [j/N] " ok
 [[ "${ok,,}" == j* ]] || exit 1
 VOL="$(docker compose config --format json 2>/dev/null | python3 -c 'import json,sys; print(json.load(sys.stdin)["volumes"]["earnwatch_data"]["name"])' 2>/dev/null || echo earnwatch_earnwatch_data)"

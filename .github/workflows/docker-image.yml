@@ -30,7 +30,7 @@ jobs:
           docker compose up -d --no-build earnwatch
           for i in $(seq 30); do docker compose exec -T earnwatch python -c "import urllib.request as u; u.urlopen('http://127.0.0.1:8080/healthz',timeout=2)" 2>/dev/null && break; sleep 1; done
           docker compose logs earnwatch
-          docker compose logs earnwatch | grep -q 'Programmsperre aktiv'
+          docker compose logs earnwatch | grep 'Programmsperre aktiv' >/dev/null
           for p in sh bash perl apt dpkg pip su; do
             if docker compose exec -T earnwatch "$p" --version >/dev/null 2>&1; then echo "::error::$p ist noch im Image"; exit 1; fi
           done
