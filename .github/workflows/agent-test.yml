@@ -2,7 +2,7 @@
 name: Agent-Test
 on:
   push:
-    branches: [main, strom-messung]
+    branches: [main]
     paths: ["app/earnwatch/agents.py", "app/earnwatch/agent_tpl/**", "tests/**", ".github/workflows/agent-test.yml"]
   pull_request:
     paths: ["app/earnwatch/agents.py", "app/earnwatch/agent_tpl/**", "tests/**", ".github/workflows/agent-test.yml"]

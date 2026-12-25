@@ -58,10 +58,11 @@
     set(document, "wcpu", d.wcpu);
     set(document, "wtotal", d.wtotal);
     if (d.wgpu) set(document, "wgpu", d.wgpu);
-    show("[data-wparts]", measured && d.online);
+    set(document, "wname", d.wmode === "meter" ? "davon Prozessor" : "Prozessor");
+    show("[data-wparts]", measured && d.online && d.wcpu !== "–");
     show("[data-wgpu]", !!d.wgpu);
     show("[data-wrest]", d.wmode === "cpu");
-    show("[data-whow]", !measured);
+    show("[data-whow]", !measured && d.online);
     // Verdienst-Apps: nur was gerade läuft
     var any = false;
     for (var i = 0; i < d.apps.length; i++) {
@@ -75,7 +76,7 @@
       set(row, "io", a.io);
       bar(row, "cpubar", a.bar);
     }
-    show(".apptable", any);
+    show("[data-apps]", any);
     var none = show("[data-noapps]", !any);
     if (none) none.textContent = d.online ? "Gerade läuft hier keine Verdienst-App. Sobald eine startet, erscheint sie von selbst." : "Der Rechner ist offline.";
   }

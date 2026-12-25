@@ -37,13 +37,13 @@
   <section class="card pcpower" id="strom">
     <div class="cardhead"><h2>Stromverbrauch</h2>
       <span class="pill{{ '' if pc.wmode == 'est' else ' ok' }}" data-k="wlabel">{{ pc.wlabel }}</span></div>
-    <p class="pwparts" data-wparts{% if pc.wmode == 'est' or not pc.online %} hidden{% endif %}>
-      <span>Prozessor <b data-k="wcpu">{{ fmt_watt1(pc.wparts.get('cpu')) }}</b></span>
+    <p class="pwparts" data-wparts{% if not pc.online or pc.wparts.get('cpu') is none %} hidden{% endif %}>
+      <span><span data-k="wname">{{ 'davon Prozessor' if pc.wmode == 'meter' else 'Prozessor' }}</span> <b data-k="wcpu">{{ fmt_watt1(pc.wparts.get('cpu')) }}</b></span>
       <span data-wgpu{% if pc.wparts.get('gpu') is none %} hidden{% endif %}>+ Grafikkarte <b data-k="wgpu">{{ fmt_watt1(pc.wparts.get('gpu')) }}</b></span>
       <span data-wrest{% if pc.wmode == 'meter' %} hidden{% endif %}>+ Rest <b>{{ fmt_watt1(pw.cfg.extra) }}</b> = <b data-k="wtotal">{{ fmt_watt1(pc.watt) }}</b> <small class="muted">Der Rest ist ein fester Wert, unten änderbar.</small></span>
     </p>
     {% if pc.os_kind == 'windows' and not update %}
-    <details class="pwhow" data-whow{% if pc.wmode != 'est' %} hidden{% endif %}>
+    <details class="pwhow" data-whow{% if pc.wmode != 'est' or not pc.online %} hidden{% endif %}>
       <summary>Echte Messwerte wie in HWiNFO anzeigen</summary>
       <p class="muted small">Dieses Windows gibt den Verbrauch nicht selbst heraus. EarnWatch kann ihn aber aus <b>HWiNFO</b> übernehmen. Einmal einstellen reicht, die kostenlose Version genügt.</p>
       <ol class="howto big">
@@ -91,8 +91,9 @@
   <section class="card pcapps">
     <div class="cardhead"><h2>Verdienst-Apps auf diesem PC</h2><span class="muted small">live · jede Sekunde</span></div>
     {% set running = pc.apps|selectattr('running')|list %}
-    <p class="muted" data-noapps{% if running %} hidden{% endif %}>{{ 'Gerade läuft hier keine Verdienst-App. Sobald eine startet, erscheint sie von selbst.' if pc.online else 'Der Rechner ist offline.' }}</p>
-    <div class="apptable" role="table" aria-label="Verbrauch je App"{% if not running %} hidden{% endif %}>
+    <p class="noapps muted" data-noapps{% if running %} hidden{% endif %}>{{ 'Gerade läuft hier keine Verdienst-App. Sobald eine startet, erscheint sie von selbst.' if pc.online else 'Der Rechner ist offline.' }}</p>
+    <div data-apps{% if not running %} hidden{% endif %}>
+    <div class="apptable" role="table" aria-label="Verbrauch je App">
       <div class="approw head" role="row"><span role="columnheader">App</span><span role="columnheader">CPU</span><span role="columnheader">Arbeitsspeicher</span><span role="columnheader" title="Daten, die die App liest und schreibt – bei diesen Apps fast nur Internetverkehr">Daten*</span></div>
       {% for a in pc.apps %}
       <div class="approw" role="row" data-app="{{ a.k }}"{% if not a.running %} hidden{% endif %}>
@@ -110,6 +111,7 @@
     </div>
     {% if 'Windows' in (pc.info.os or 'Windows') %}<p class="muted small">* Datendurchsatz der App (lesen + schreiben). Windows zeigt den Internetverkehr einzelner Programme nur mit Admin-Rechten – bei Honeygain &amp; Co. ist dieser Wert aber fast reiner Netzwerkverkehr. CPU in % der gesamten Rechenleistung.</p>
     {% else %}<p class="muted small">Auf Linux und dem Raspberry Pi erkennt der Agent die Apps auch in Docker-Containern und zeigt CPU (in % der gesamten Rechenleistung) und Arbeitsspeicher. Den Datenverkehr einzelner Apps kann er ohne Root-Rechte nicht lesen – der Gesamtverkehr steht oben bei Download/Upload.</p>{% endif %}
+    </div>
   </section>
 </section>
 {% endblock %}

@@ -179,6 +179,11 @@ def windows(old_template):
         raise SystemExit(f"FEHLER Defender: {r.returncode}\n{r.stdout}\n{found}")
     print("ok    Windows Defender:", r.stdout.strip().splitlines()[-1], flush=True)
 
+    # Frisch einrichten, wie bei einem neuen Rechner
+    aid2, key2 = agents.create("Neuer PC", "windows")
+    print(powershell(agents.windows_install(BASE, aid2, key2)))
+    wait(aid2, "neu eingerichtet", lambda d: estimated(d) and not d["outdated"], 90)
+
     powershell(agents.WINDOWS_UNINSTALL)
     if folder.exists() or agent_processes() != "0":
         raise SystemExit("FEHLER: Entfernen hat nicht geklappt")

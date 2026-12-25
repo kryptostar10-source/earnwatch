@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.20.2"
+version: "1.20.3"
 port: 3925
 path: ""
 dependencies: []
@@ -35,5 +35,6 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-desktop.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-iphone.jpg
 releaseNotes: >-
-  Security update: once started, EarnWatch can no longer run any other program (kernel lock), and
-  the image no longer contains a shell or package manager. All packages updated and checked by checksum.
+  Computers: real power readings instead of an estimate - from HWiNFO, Windows 11 or the CPU on Linux.
+  The page of a computer now only lists the earn apps that are running. Update the agent once:
+  the computer's page shows the command.
