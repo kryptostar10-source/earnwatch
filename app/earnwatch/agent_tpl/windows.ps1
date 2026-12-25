@@ -87,27 +87,187 @@ function Get-Apps {
   ,$script:apps
 }
 
-# Stromverbrauch aus den Windows-Energiezählern (ohne Admin-Rechte, nicht jeder PC hat sie).
-# "Power Meter" = ganzes Gerät, "Energy Meter" RAPL = nur Prozessor. Werte in Milliwatt.
-$script:wclass = $null; $script:wcheck = [DateTime]::MinValue
-function Get-Watt {
-  if (-not $script:wclass -and ((Get-Date) - $script:wcheck).TotalMinutes -lt 10) { return $null }
-  if (-not $script:wclass) {
-    $script:wcheck = Get-Date
-    foreach ($c in 'Win32_PerfFormattedData_Counters_PowerMeter', 'Win32_PerfFormattedData_Counters_EnergyMeter') {
-      if (Get-CimInstance $c -ErrorAction SilentlyContinue | Where-Object { [double]$_.Power -gt 0 }) { $script:wclass = $c; break }
+# ---- Stromverbrauch: echte Messwerte statt Schätzung (nur lesen, ohne Admin-Rechte) ----
+#  1. HWiNFO, wenn es läuft und Werte freigibt (HWiNFO-Gadget oder Shared Memory): Prozessor und Grafikkarte
+#  2. Energiezähler von Windows 11: derselbe Messwert direkt vom Prozessor, ohne Zusatzprogramm
+#  3. "Power Meter" von Windows: ganzes Gerät (haben nur wenige Rechner)
+# Liefert nichts davon einen Wert, schätzt EarnWatch aus der CPU-Last.
+
+# "12,345" oder "12.345" (je nach Ländereinstellung) -> 12.345. Der letzte Trenner ist das Komma.
+function ConvertTo-Watt([string]$s) {
+  if ($s -match '-') { return $null }
+  $s = ($s -replace '[^\d.,]', '').Replace(',', '.')
+  $i = $s.LastIndexOf('.')
+  if ($i -ge 0) { $s = $s.Substring(0, $i).Replace('.', '') + $s.Substring($i) }
+  $v = 0.0
+  if ([double]::TryParse($s, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$v)) { return $v }
+  return $null
+}
+
+# Welcher HWiNFO-Wert ist was? Englische und deutsche Bezeichnungen. rank: kleiner = passt besser.
+# Grafik im Prozessor zählt nicht extra - sie steckt schon im Prozessor-Wert.
+function Get-HwKind([string]$sensor, [string]$label) {
+  if ($label -match 'limit|grenz|maxim') { return $null }
+  if ($sensor -match '^(CPU \[#\d+\])') {
+    $id = $Matches[1]
+    if ($label -match '^(CPU Package Power|CPU-Gesamt-Leistungsaufnahme)') { return @{ id = $id; kind = 'cpu'; rank = 1 } }
+    if ($label -match '^CPU PPT') { return @{ id = $id; kind = 'cpu'; rank = 2 } }
+  }
+  elseif ($sensor -match '(GPU \[#\d+\])') {
+    $id = $Matches[1]
+    if ($sensor -notmatch 'NVIDIA|GeForce|Quadro|Radeon(\(TM\))? (RX|Pro|VII|HD|R[579])|Arc(\(TM\))? (Pro )?[AB]\d' -or $sensor -match 'Vega \d+ Graphics') { return $null }
+    if ($label -match '^(Total Board Power|Gesamtleistung der Platine)') { return @{ id = $id; kind = 'gpu'; rank = 1 } }
+    if ($label -match '^GPU[ -](Power|Leistung)$') { return @{ id = $id; kind = 'gpu'; rank = 2 } }
+    if ($label -match '^(Total Graphics Power|Gesamtleistung der Grafik)') { return @{ id = $id; kind = 'gpu'; rank = 3 } }
+    if ($label -match '^GPU (PPT|ASIC Power|Chip Power)$|^GPU-Chipleistung$') { return @{ id = $id; kind = 'gpu'; rank = 4 } }
+  }
+  return $null
+}
+
+# Je Prozessor und Grafikkarte nur den passendsten Wert behalten
+function Select-HwBest($found) {
+  $best = @{}
+  foreach ($f in $found) { if ($f -and (-not $best.ContainsKey($f.id) -or $f.rank -lt $best[$f.id].rank)) { $best[$f.id] = $f } }
+  return ,@($best.Values)
+}
+
+function Add-Hw($sum, $pick, $w) {
+  if ($null -ne $w -and $w -gt 0 -and $w -lt 2000) { $sum[$pick.kind] = [double]$sum[$pick.kind] + $w }
+}
+
+# HWiNFO Shared Memory: Kopf, Sensoren, Messwerte. In der freien Version nach 12 Stunden aus.
+$script:smPick = @(); $script:smNext = [DateTime]::MinValue; $script:smLayout = ''
+function Read-HwMemory($st) {
+  $h = New-Object byte[] 44
+  if ($st.Read($h, 0, 44) -lt 44 -or [Text.Encoding]::ASCII.GetString($h, 0, 4) -cne 'HWiS') { return $null }
+  if ([math]::Abs([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - [BitConverter]::ToInt64($h, 12)) -gt 120) { return $null }   # veraltet
+  $n = foreach ($o in 20, 24, 28, 32, 36, 40) { [long][BitConverter]::ToUInt32($h, $o) }
+  $sOff, $sLen, $sNum, $rOff, $rLen, $rNum = $n
+  if ($sLen -lt 264 -or $rLen -lt 316 -or $sNum -gt 2000 -or $rNum -gt 20000) { return $null }
+  if (($n -join ',') -ne $script:smLayout -or (Get-Date) -ge $script:smNext) {   # Werte suchen: alle 15 s, sonst nur ablesen
+    $b = New-Object byte[] ($rOff + $rLen * $rNum)
+    $st.Position = 0; $got = 0
+    while ($got -lt $b.Length) { $r = $st.Read($b, $got, $b.Length - $got); if ($r -le 0) { break }; $got += $r }
+    if ($got -lt $b.Length) { return $null }
+    $text = { param($o) [Text.Encoding]::ASCII.GetString($b, $o, 128).Split([char]0)[0] }
+    $found = for ($i = 0; $i -lt $rNum; $i++) {
+      $o = $rOff + $rLen * $i
+      if ([BitConverter]::ToUInt32($b, $o) -ne 5) { continue }          # 5 = Leistung in Watt
+      $s = [BitConverter]::ToUInt32($b, $o + 4)
+      if ($s -ge $sNum) { continue }
+      $k = Get-HwKind (& $text ($sOff + $sLen * $s + 8)) (& $text ($o + 12))
+      if ($k) { $k.at = $o + 284; $k }
     }
-    if (-not $script:wclass) { return $null }
+    $script:smPick = Select-HwBest $found
+    $script:smLayout = $n -join ','; $script:smNext = (Get-Date).AddSeconds(15)
   }
-  $all = Get-CimInstance $script:wclass -ErrorAction SilentlyContinue
-  if ($script:wclass -like '*PowerMeter') {
-    $m = $all | Where-Object { [double]$_.Power -gt 0 } | Select-Object -First 1
-    if ($m) { return @{ w = [math]::Round([double]$m.Power / 1000, 1); s = 'meter' } }
-  } else {
-    $m = $all | Where-Object { $_.Name -match 'PKG' -and [double]$_.Power -gt 0 } | Select-Object -First 1
-    if ($m) { return @{ w = [math]::Round([double]$m.Power / 1000, 1); s = 'cpu' } }
+  $sum = @{ cpu = $null; gpu = $null }
+  $d = New-Object byte[] 8
+  foreach ($k in $script:smPick) {
+    $st.Position = $k.at
+    if ($st.Read($d, 0, 8) -eq 8) { Add-Hw $sum $k ([BitConverter]::ToDouble($d, 0)) }
   }
-  $null
+  return $sum
+}
+$script:smTry = [DateTime]::MinValue
+function Get-HwMemory {
+  if ((Get-Date) -lt $script:smTry) { return $null }
+  $mm = $null; $st = $null; $sum = $null
+  try {
+    $mm = [IO.MemoryMappedFiles.MemoryMappedFile]::OpenExisting('Global\HWiNFO_SENS_SM2', [IO.MemoryMappedFiles.MemoryMappedFileRights]::Read)
+    $st = $mm.CreateViewStream(0, 0, [IO.MemoryMappedFiles.MemoryMappedFileAccess]::Read)
+    $sum = Read-HwMemory $st
+  } catch { } finally { if ($st) { $st.Dispose() }; if ($mm) { $mm.Dispose() } }
+  if (-not $sum) { $script:smTry = (Get-Date).AddSeconds(15) }          # nicht da: erst in 15 s wieder nachsehen
+  return $sum
+}
+
+# HWiNFO-Gadget: HWiNFO schreibt die angehakten Werte in die Registrierung (Label0, Sensor0, Value0, ValueRaw0 ...)
+$script:gaPick = @(); $script:gaNext = [DateTime]::MinValue; $script:gaRaw = ''; $script:gaSince = Get-Date
+function Get-HwGadget {
+  $key = $null
+  foreach ($p in 'Software\HWiNFO64\VSB', 'Software\HWiNFO32\VSB') { $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($p); if ($key) { break } }
+  if (-not $key) { return $null }
+  try {
+    if ((Get-Date) -ge $script:gaNext) {
+      $script:gaNext = (Get-Date).AddSeconds(15)
+      $found = @()
+      if (Get-Process -Name 'HWiNFO*' -ErrorAction SilentlyContinue) {   # sonst stehen dort nur alte Werte
+        $found = foreach ($name in $key.GetValueNames()) {
+          if ($name -notmatch '^Label(\d+)$') { continue }
+          $i = $Matches[1]
+          if ([string]$key.GetValue("Value$i") -notmatch '[\d\s]W\s*$') { continue }
+          $k = Get-HwKind ([string]$key.GetValue("Sensor$i")) ([string]$key.GetValue($name))
+          if ($k) { $k.at = $i; $k }
+        }
+      }
+      $script:gaPick = Select-HwBest $found
+    }
+    $sum = @{ cpu = $null; gpu = $null }; $raw = ''
+    foreach ($k in $script:gaPick) {
+      $v = [string]$key.GetValue("ValueRaw$($k.at)")
+      if (-not $v) { $v = [string]$key.GetValue("Value$($k.at)") }
+      $raw += "$v|"
+      Add-Hw $sum $k (ConvertTo-Watt $v)
+    }
+  } finally { $key.Close() }
+  # 10 Minuten lang exakt derselbe Wert: HWiNFO misst nicht mehr (Sensorfenster zu)
+  if ($raw -ne $script:gaRaw) { $script:gaRaw = $raw; $script:gaSince = Get-Date }
+  elseif (((Get-Date) - $script:gaSince).TotalMinutes -gt 10) { return $null }
+  return $sum
+}
+
+# Energiezähler von Windows: verbrauchte Energie seit dem letzten Ablesen = mittlere Leistung (Power in Milliwatt)
+$script:emPrev = @{}; $script:emNext = [DateTime]::MinValue
+function Get-WindowsCpu {
+  if ((Get-Date) -lt $script:emNext) { return $null }
+  $all = @(Get-CimInstance -Query 'SELECT Name, Power, Power_Base, Energy, Time FROM Win32_PerfRawData_PowerMeterCounter_EnergyMeter' | Where-Object { $_.Name -match 'PKG' })
+  if ($all.Count -eq 0) { $script:emNext = (Get-Date).AddMinutes(10); return $null }   # dieser PC hat keine: selten nachsehen
+  $sum = $null
+  foreach ($m in $all) {
+    $o = $script:emPrev[$m.Name]
+    if (-not $o) { $script:emPrev[$m.Name] = @{ m = $m; w = $null }; continue }
+    $dp = [double]$m.Power - [double]$o.m.Power; $db = [double]$m.Power_Base - [double]$o.m.Power_Base
+    if ($db -lt 0) { $db += 4294967296 }                                  # Zähler läuft über (32 Bit)
+    $de = [double]$m.Energy - [double]$o.m.Energy; $dt = [double]$m.Time - [double]$o.m.Time
+    $w = 0.0
+    if ($db -gt 0) { $w = $dp / $db / 1000 }
+    if (($w -le 0.05 -or $w -ge 1500) -and $dt -gt 0) { $w = $de * 3.6e-6 / $dt }   # Ersatz: Pikowattstunden je Millisekunde
+    if ($w -gt 0.05 -and $w -lt 1500) { $script:emPrev[$m.Name] = @{ m = $m; w = $w } } else { $w = $o.w }
+    if ($null -ne $w) { $sum = [double]$sum + $w }
+  }
+  return $sum
+}
+
+$script:pmNext = [DateTime]::MinValue
+function Get-WindowsDevice {
+  if ((Get-Date) -lt $script:pmNext) { return $null }
+  $all = @(Get-CimInstance -Query 'SELECT Name, Power FROM Win32_PerfRawData_PowerMeterCounter_PowerMeter')
+  $max = 0.0
+  foreach ($m in $all) { $w = [double]$m.Power / 1000; if ($w -gt $max -and $w -lt 3000) { $max = $w } }
+  if ($max -ge 1) { return $max }
+  $script:pmNext = (Get-Date).AddSeconds($(if ($all.Count) { 15 } else { 600 }))
+  return $null
+}
+
+$script:wAt = [DateTime]::MinValue; $script:wLast = $null
+function Get-Watt {
+  if (((Get-Date) - $script:wAt).TotalSeconds -lt 1.8) { return $script:wLast }   # alle 2 s reicht: öfter misst HWiNFO auch nicht
+  $script:wAt = Get-Date; $script:wLast = $null
+  $hw = Get-HwMemory
+  if (-not $hw -or $null -eq $hw.cpu) { $g = Get-HwGadget; if ($g -and ($null -ne $g.cpu -or -not $hw)) { $hw = $g } }
+  $cpu = $null; $gpu = $null; $via = 'hwinfo'
+  if ($hw) { $cpu = $hw.cpu; $gpu = $hw.gpu }
+  if ($null -eq $cpu) { $cpu = Get-WindowsCpu; $via = 'windows' }
+  $all = Get-WindowsDevice
+  $r = @{}
+  if ($null -ne $cpu) { $r.wcpu = [math]::Round($cpu, 2) }
+  if ($null -ne $gpu) { $r.wgpu = [math]::Round($gpu, 2) }
+  if ($null -ne $all -and $all -ge [double]$cpu + [double]$gpu) { $r.watt = [math]::Round($all, 2); $r.wsrc = 'meter'; $r.wvia = 'windows' }
+  elseif ($null -ne $cpu) { $r.watt = [math]::Round($cpu + [double]$gpu, 2); $r.wsrc = 'cpu'; $r.wvia = $via }
+  else { return $null }
+  $script:wLast = $r
+  return $r
 }
 
 $script:static = $null
@@ -125,8 +285,9 @@ function Get-Report {
     tx        = [int64]$net[1]
     apps      = Get-Apps
   }
-  $pw = Get-Watt
-  if ($pw) { $r['watt'] = $pw.w; $r['wsrc'] = $pw.s }
+  $pw = $null
+  try { $pw = Get-Watt } catch { }   # ohne Messwert geht die Meldung trotzdem raus
+  if ($pw) { foreach ($k in $pw.Keys) { $r[$k] = $pw[$k] } }
   # Feste Angaben (Name, Windows, Prozessor) nur einmal pro Minute mitschicken
   if (((Get-Date) - $script:staticAt).TotalSeconds -ge 60) {
     if (-not $script:static) {
@@ -138,6 +299,7 @@ function Get-Report {
       }
     }
     foreach ($k in $script:static.Keys) { $r[$k] = $script:static[$k] }
+    $r['ver'] = 2   # Stand dieses Agenten (AGENT_VER in agents.py)
     $r['uptime'] = [int]((Get-Date) - $os.LastBootUpTime).TotalSeconds
     $script:staticAt = Get-Date
   }

@@ -10,19 +10,51 @@
   </div>
 </header>
 
+{% if update %}
+<section class="card pcupd" id="update">
+  <h2>Neues Mess-Programm für „{{ pc.name }}“</h2>
+  <p>{% if pc.os_kind == 'windows' %}Es holt den <b>echten Stromverbrauch</b> aus HWiNFO oder Windows, statt ihn zu schätzen.{% else %}Es misst den <b>echten Stromverbrauch</b> des Prozessors. In virtuellen Maschinen geht das nicht, dort wird weiter geschätzt.{% endif %} Name, Adresse und Schlüssel bleiben gleich.</p>
+  <ol class="howto big">
+    {% if pc.os_kind == 'windows' %}<li>Auf diesem PC <b>Start</b> → „PowerShell“ eintippen → <b>Windows PowerShell</b> öffnen (ohne Admin-Rechte).</li>
+    <li>Ins Feld klicken, <b>Strg + A</b>, <b>Strg + C</b>, in PowerShell mit Rechtsklick einfügen, <b>Enter</b>. Fragt Windows nach, auf „Trotzdem einfügen“ klicken.</li>
+    {% else %}<li>Auf diesem Rechner ein <b>Terminal</b> öffnen.</li>
+    <li>Ins Feld klicken, <b>Strg + A</b>, <b>Strg + C</b>, im Terminal einfügen, <b>Enter</b>.</li>{% endif %}
+    <li>Fertig. Dieser Hinweis verschwindet nach ein paar Sekunden von selbst.</li>
+  </ol>
+  <textarea class="code" readonly rows="4" spellcheck="false" aria-label="Befehl zum Aktualisieren">{{ update }}</textarea>
+</section>
+{% endif %}
 <section class="pcdetail" data-pcdetail="{{ pc.id }}">
   <div class="pcstats" data-pc="{{ pc.id }}">
     <div class="card sm pcstat"><span class="muted small">CPU</span><b class="pcbig" data-k="cpu">{{ '%.0f'|format(pc.cpu) ~ ' %' if pc.cpu is not none else '–' }}</b><span class="pcbar"><i class="w{{ ((pc.cpu or 0) / 5)|round|int * 5 }}" data-k="cpubar"></i></span></div>
     <div class="card sm pcstat"><span class="muted small">Arbeitsspeicher</span><b class="pcbig" data-k="mem">{{ '%.0f'|format(pc.mem_pct) ~ ' %' if pc.mem_pct is not none else '–' }}</b><span class="pcbar ram"><i class="w{{ ((pc.mem_pct or 0) / 5)|round|int * 5 }}" data-k="membar"></i></span><span class="muted small" data-k="memtxt">{{ fmt_bytes(pc.mem_used) }} / {{ fmt_bytes(pc.mem_total) }}</span></div>
     <div class="card sm pcstat"><span class="muted small">↓ Download</span><b class="pcbig" data-k="down">{{ fmt_bits(pc.down) }}</b><span class="muted small">heute {{ fmt_bytes(pc.rx_day) }}</span></div>
     <div class="card sm pcstat"><span class="muted small">↑ Upload</span><b class="pcbig" data-k="up">{{ fmt_bits(pc.up) }}</b><span class="muted small">heute {{ fmt_bytes(pc.tx_day) }}</span></div>
-    <div class="card sm pcstat pcwatt"><span class="muted small">⚡ Strom{% if pc.wmode == 'est' %} · geschätzt{% endif %}</span><b class="pcbig" data-k="watt">{{ fmt_watt(pc.watt) }}</b><span class="pcbar watt"><i class="w{{ (((pc.watt or 0) / ([1, pw.cfg.max + pw.cfg.extra]|max) * 100) / 5)|round|int * 5 if pc.watt else 0 }}" data-k="wattbar"></i></span><span class="muted small">heute {{ '%.2f'|format(pw.kwh_today)|replace('.', ',') }} kWh · {{ money(pw.usd_today) }}</span></div>
+    <div class="card sm pcstat pcwatt"><span class="muted small">⚡ Strom · <span data-k="wkind">{{ 'geschätzt' if pc.wmode == 'est' else 'gemessen' }}</span></span><b class="pcbig" data-k="watt">{{ fmt_watt(pc.watt) }}</b><span class="pcbar watt"><i class="w{{ (((pc.watt or 0) / ([1, pw.cfg.max + pw.cfg.extra]|max) * 100) / 5)|round|int * 5 if pc.watt else 0 }}" data-k="wattbar"></i></span><span class="muted small">heute {{ '%.2f'|format(pw.kwh_today)|replace('.', ',') }} kWh · {{ money(pw.usd_today) }}</span></div>
   </div>
 
   {% set net = earn.today - pw.usd_today %}
   <section class="card pcpower" id="strom">
     <div class="cardhead"><h2>Stromverbrauch</h2>
-      <span class="pill {{ 'ok' if pc.wmode == 'meter' else 'unm' if pc.wmode == 'cpu' else '' }}">{% if pc.wmode == 'meter' %}gemessen · ganzes Gerät{% elif pc.wmode == 'cpu' %}Prozessor gemessen + {{ '%g'|format(pw.cfg.extra) }} W Rest{% else %}geschätzt aus CPU-Last{% endif %}</span></div>
+      <span class="pill{{ '' if pc.wmode == 'est' else ' ok' }}" data-k="wlabel">{{ pc.wlabel }}</span></div>
+    <p class="pwparts" data-wparts{% if not pc.online or pc.wparts.get('cpu') is none %} hidden{% endif %}>
+      <span><span data-k="wname">{{ 'davon Prozessor' if pc.wmode == 'meter' else 'Prozessor' }}</span> <b data-k="wcpu">{{ fmt_watt1(pc.wparts.get('cpu')) }}</b></span>
+      <span data-wgpu{% if pc.wparts.get('gpu') is none %} hidden{% endif %}>+ Grafikkarte <b data-k="wgpu">{{ fmt_watt1(pc.wparts.get('gpu')) }}</b></span>
+      <span data-wrest{% if pc.wmode == 'meter' %} hidden{% endif %}>+ Rest <b>{{ fmt_watt1(pw.cfg.extra) }}</b> = <b data-k="wtotal">{{ fmt_watt1(pc.watt) }}</b> <small class="muted">Der Rest ist ein fester Wert, unten änderbar.</small></span>
+    </p>
+    {% if pc.os_kind == 'windows' and not update %}
+    <details class="pwhow" data-whow{% if pc.wmode != 'est' or not pc.online %} hidden{% endif %}>
+      <summary>Echte Messwerte wie in HWiNFO anzeigen</summary>
+      <p class="muted small">Dieses Windows gibt den Verbrauch nicht selbst heraus. EarnWatch kann ihn aber aus <b>HWiNFO</b> übernehmen. Einmal einstellen reicht, die kostenlose Version genügt.</p>
+      <ol class="howto big">
+        <li>HWiNFO öffnen, <b>Nur Sensoren</b> (Sensors-only) anhaken. Unter <b>Einstellungen</b> (Settings) <b>Auto-Start</b> anhaken, dann starten.</li>
+        <li>Unten im Sensorfenster auf das Zahnrad <b>Sensoren konfigurieren</b> (Configure Sensors) klicken, Reiter <b>HWiNFO-Gadget</b> öffnen.</li>
+        <li>Oben die Berichterstellung im Gadget aktivieren (<b>Enable reporting to Gadget</b>).</li>
+        <li>In der Liste <b>CPU-Gesamt-Leistungsaufnahme</b> (CPU Package Power) anklicken und <b>Wert zum Gadget melden</b> (Report value in Gadget) anhaken. Hat der PC eine eigene Grafikkarte, dasselbe mit <b>GPU Power</b>. Dann <b>OK</b>.</li>
+      </ol>
+      <p class="muted small">Nach spätestens 20 Sekunden steht hier „gemessen · HWiNFO“. HWiNFO muss dafür laufen, das Fenster kannst du minimieren.</p>
+    </details>
+    {% endif %}
     <div class="pwgrid">
       <div class="pwchart">
         <span class="muted small">kWh pro Tag · letzte 14 Tage</span>
@@ -52,22 +84,24 @@
         {% endif %}
         <button class="btn sm primary">Speichern</button>
       </form>
-      <p class="hint">{% if pc.wmode == 'est' %}Dieser PC hat keinen Windows-Energiezähler. EarnWatch schätzt den Verbrauch aus der CPU-Last zwischen Leerlauf- und Volllast-Watt. Typisch für Mini-PCs: 6–10 W Leerlauf, 25–45 W Volllast. Mit einer Messsteckdose kannst du beide Werte einmal ablesen und hier eintragen.{% elif pc.wmode == 'cpu' %}Windows misst hier nur den Prozessor. Für Mainboard, RAM, SSD und Netzteil wird ein fester Zuschlag addiert.{% else %}Windows liefert den Verbrauch des ganzen Geräts direkt.{% endif %}</p>
+      <p class="hint">{% if pc.wmode == 'est' %}EarnWatch schätzt den Verbrauch aus der CPU-Last zwischen Leerlauf- und Volllast-Watt. Typisch für Mini-PCs: 6–10 W Leerlauf, 25–45 W Volllast. Mit einer Messsteckdose kannst du beide Werte einmal ablesen und hier eintragen.{% elif pc.wmode == 'cpu' %}Gemessen wird der Prozessor{% if pc.wparts.get('gpu') %} und die Grafikkarte{% endif %}. Für Mainboard, RAM, SSD und Netzteil kommt ein fester Zuschlag dazu. Mit einer Messsteckdose kannst du ihn einmal abgleichen.{% else %}Windows liefert den Verbrauch des ganzen Geräts direkt.{% endif %}</p>
     </details>
   </section>
 
   <section class="card pcapps">
     <div class="cardhead"><h2>Verdienst-Apps auf diesem PC</h2><span class="muted small">live · jede Sekunde</span></div>
-    {% if not pc.has_apps %}<p class="flash warn small">Dieser PC nutzt noch das alte Mess-Programm ohne App-Werte. Unter Einstellungen → Rechner einmal entfernen, neu hinzufügen und den neuen Befehl ausführen.</p>{% endif %}
+    {% set running = pc.apps|selectattr('running')|list %}
+    <p class="noapps muted" data-noapps{% if running %} hidden{% endif %}>{{ 'Gerade läuft hier keine Verdienst-App. Sobald eine startet, erscheint sie von selbst.' if pc.online else 'Der Rechner ist offline.' }}</p>
+    <div data-apps{% if not running %} hidden{% endif %}>
     <div class="apptable" role="table" aria-label="Verbrauch je App">
       <div class="approw head" role="row"><span role="columnheader">App</span><span role="columnheader">CPU</span><span role="columnheader">Arbeitsspeicher</span><span role="columnheader" title="Daten, die die App liest und schreibt – bei diesen Apps fast nur Internetverkehr">Daten*</span></div>
       {% for a in pc.apps %}
-      <div class="approw{% if not a.running %} off{% endif %}" role="row" data-app="{{ a.k }}">
+      <div class="approw" role="row" data-app="{{ a.k }}"{% if not a.running %} hidden{% endif %}>
         <span class="appname" role="cell">
           {% set ic = app_icons.get(a.pf) %}
           {% if ic %}<img src="/icon/{{ a.pf }}?v={{ ic[1] }}" alt="" width="28" height="28" class="appic">
           {% else %}<svg class="appic" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="{{ platforms[a.pf].color }}"/><text x="14" y="18" text-anchor="middle">{{ platforms[a.pf].short }}</text></svg>{% endif %}
-          <span><b>{{ a.name }}</b><small data-k="state">{{ 'läuft' if a.running else 'nicht gestartet' }}</small></span>
+          <span><b>{{ a.name }}</b><small>läuft</small></span>
         </span>
         <span class="appcpu" role="cell"><span class="pcbar"><i class="w{{ ((a.bar or 0) / 5)|round|int * 5 }}" data-k="cpubar"></i></span><b data-k="cpu">{{ '%.1f'|format(a.cpu) ~ ' %' if a.cpu is not none else '–' }}</b></span>
         <span role="cell"><b data-k="mem">{{ fmt_bytes(a.mem) if a.mem is not none else '–' }}</b></span>
@@ -75,8 +109,9 @@
       </div>
       {% endfor %}
     </div>
-    {% if 'Windows' in (pc.info.os or 'Windows') %}<p class="hint">* Datendurchsatz der App (lesen + schreiben). Windows zeigt den Internetverkehr einzelner Programme nur mit Admin-Rechten – bei Honeygain &amp; Co. ist dieser Wert aber fast reiner Netzwerkverkehr. CPU in % der gesamten Rechenleistung.</p>
-    {% else %}<p class="hint">Auf Linux und dem Raspberry Pi erkennt der Agent die Apps auch in Docker-Containern und zeigt CPU (in % der gesamten Rechenleistung) und Arbeitsspeicher. Den Datenverkehr einzelner Apps kann er ohne Root-Rechte nicht lesen – der Gesamtverkehr steht oben bei Download/Upload.</p>{% endif %}
+    {% if 'Windows' in (pc.info.os or 'Windows') %}<p class="muted small">* Datendurchsatz der App (lesen + schreiben). Windows zeigt den Internetverkehr einzelner Programme nur mit Admin-Rechten – bei Honeygain &amp; Co. ist dieser Wert aber fast reiner Netzwerkverkehr. CPU in % der gesamten Rechenleistung.</p>
+    {% else %}<p class="muted small">Auf Linux und dem Raspberry Pi erkennt der Agent die Apps auch in Docker-Containern und zeigt CPU (in % der gesamten Rechenleistung) und Arbeitsspeicher. Den Datenverkehr einzelner Apps kann er ohne Root-Rechte nicht lesen – der Gesamtverkehr steht oben bei Download/Upload.</p>{% endif %}
+    </div>
   </section>
 </section>
 {% endblock %}

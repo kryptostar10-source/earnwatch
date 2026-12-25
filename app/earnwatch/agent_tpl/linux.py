@@ -143,22 +143,31 @@ class Apps:
 
 
 class Rapl:
-    """Prozessor-Verbrauch über Intel/AMD RAPL, falls lesbar (sonst schätzt EarnWatch aus der CPU-Last)."""
-    PATH = "/sys/class/powercap/intel-rapl:0/energy_uj"
+    """Gemessener Verbrauch des Prozessors (Energiezähler von Intel/AMD, derselbe Wert wie „CPU Package Power“ in HWiNFO).
+    Der Dienst macht die Zähler beim Start für den Agenten lesbar. Gibt es keine, schätzt EarnWatch aus der CPU-Last."""
+    BASE = "/sys/class/powercap"
 
     def __init__(self):
-        self.last = None
+        self.last = {}
+        try:
+            names = [n for n in os.listdir(self.BASE) if n.startswith("intel-rapl:") and n.count(":") == 1]
+        except OSError:
+            names = []
+        self.files = [f"{self.BASE}/{n}/energy_uj" for n in names if read(f"{self.BASE}/{n}/name").startswith("package")]
 
     def watt(self):
-        try:
-            e, t = int(read(self.PATH, "x").strip()), time.monotonic()
-        except ValueError:
-            return None
-        w = None
-        if self.last and t > self.last[1] and e >= self.last[0]:
-            w = round((e - self.last[0]) / 1e6 / (t - self.last[1]), 1)
-        self.last = (e, t)
-        return w
+        total, ok = 0.0, bool(self.files)
+        for f in self.files:
+            try:
+                e, t = int(read(f, "x").strip()), time.monotonic()
+            except ValueError:
+                return None                          # nicht lesbar
+            old, self.last[f] = self.last.get(f), (e, t)
+            if old and t > old[1] and e >= old[0]:
+                total += (e - old[0]) / 1e6 / (t - old[1])
+            else:
+                ok = False                           # erste Runde oder Zähler übergelaufen: diese Runde nicht zählen
+        return round(total, 2) if ok else None
 
 
 def home_net(url):
@@ -207,7 +216,7 @@ def main():
         if w is not None and 0 < w < 1000:
             d["watt"], d["wsrc"] = w, "cpu"
         if n % 60 == 0:
-            d.update({k: v for k, v in info.items() if k != "pi"}, uptime=uptime())
+            d.update({k: v for k, v in info.items() if k != "pi"}, uptime=uptime(), ver=2)   # ver: AGENT_VER in agents.py
             if info["pi"]:
                 d["wdef"] = [2.7, 6.4]       # typischer Verbrauch Raspberry Pi 4/5 (Leerlauf, Volllast)
         body = json.dumps(d, separators=(",", ":")).encode()

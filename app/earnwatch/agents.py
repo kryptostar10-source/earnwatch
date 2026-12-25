@@ -27,6 +27,7 @@ _lock = threading.Lock()
 _last_post: dict[str, float] = {}
 _live: dict[str, dict] = {}        # aktuelle Werte je Rechner (nur im Speicher)
 _last_save: dict[str, float] = {}  # wann zuletzt in die Datenbank geschrieben
+_info: dict[str, dict] = {}        # feste Angaben (Name, System, Stand des Mess-Programms) – kommen nur einmal pro Minute
 MIN_GAP = 0.7                      # höchstens ~1 Meldung pro Sekunde
 # Verdienst-Apps, die der Agent auf dem PC erkennt (Schlüssel -> Plattform in EarnWatch)
 APPS = {"honeygain": ("honeygain", "Honeygain"), "jumptask": ("honeygain_jt", "JumpTask"),
@@ -38,6 +39,8 @@ SAVE_EVERY = 60
 # Stromverbrauch: gemessen (Windows-Energiezähler) oder aus der CPU-Last geschätzt
 POWER_DEF = {"idle": 7.0, "max": 35.0, "extra": 4.0}
 PRICE_DEF = 0.35                   # Euro pro kWh
+AGENT_VER = 2                      # Stand der Mess-Programme in agent_tpl/ (dort „ver“): meldet ein Rechner weniger, bietet seine Seite das Update an
+WATT_VIA = {"hwinfo": "HWiNFO", "windows": "Windows"}   # Quelle der Messung (fehlt sie, ist es der Prozessor-Zähler von Linux)
 _wh_pending: dict[str, float] = {} # Wh seit der letzten Speicherung (im Speicher)
 _pcfg: dict[str, tuple[float, dict]] = {}
 POWER_KEEP = 800                   # so viele Tage reicht das gemeinsame Strom-Tagebuch zurück
@@ -92,6 +95,20 @@ def _watt(aid: str, d: dict, cpu) -> tuple[float | None, str, float | None]:
     return None, "est", None
 
 
+def _parts(d: dict, mode: str, raw: float | None) -> dict:
+    """Woher die gemessenen Watt kommen und wie sie sich aufteilen (nur für die Anzeige)."""
+    if mode == "est":
+        return {}
+    via, cpu, gpu = str(d.get("wvia")), _num(d.get("wcpu"), 0, 2000), _num(d.get("wgpu"), 0, 2000)
+    return {"via": via if via in WATT_VIA else "", "cpu": raw if cpu is None and mode == "cpu" else cpu, "gpu": gpu}
+
+
+def watt_label(mode: str, parts: dict) -> str:
+    if mode == "meter":
+        return "gemessen · ganzes Gerät"
+    return f"gemessen · {WATT_VIA.get(parts.get('via'), 'Prozessor')}" if mode == "cpu" else "geschätzt"
+
+
 def _list() -> list[dict]:
     try:
         d = json.loads(db.get_setting("agents", "[]") or "[]")
@@ -128,6 +145,7 @@ def delete(aid: str) -> None:
     db.set_setting("agents", json.dumps([a for a in _list() if a["id"] != aid]))
     db.delete_credentials(f"_agent_{aid}")
     db.set_setting(f"agent_{aid}", "")
+    _info.pop(aid, None)
 
 
 def _key(aid: str) -> bytes | None:
@@ -205,6 +223,7 @@ def record(aid: str, body: bytes) -> bool:
                         "io": _num(a.get("io"), 0, 2**40, int), "n": _num(a.get("n"), 0, 999, int)}
     cur["apps"] = apps if "apps" in d else (prev or {}).get("apps", {})
     cur["watt"], cur["wmode"], cur["wraw"] = _watt(aid, d, cur["cpu"])
+    cur["wparts"] = _parts(d, cur["wmode"], cur["wraw"])
     if cur["watt"] is not None:   # Energie aufsummieren (Lücken > 30 s zählen nicht)
         gap = tnow - prev["t"] if prev else 1.0
         _wh_pending[aid] = _wh_pending.get(aid, 0.0) + cur["watt"] * min(max(gap, 0.0), 30.0) / 3600
@@ -214,6 +233,10 @@ def record(aid: str, body: bytes) -> bool:
         lst.append((tnow, v["cpu"] or 0.0))
         del lst[:-300]
     _live[aid] = cur
+    if d.get("host"):
+        _info[aid] = {"host": _txt(d.get("host"), 40), "os": _txt(d.get("os"), 60), "cpu_name": _txt(d.get("cpu_name"), 60),
+                      "cores": _num(d.get("cores"), 1, 1024, int), "uptime": _num(d.get("uptime"), 0, 10**9, int),
+                      "ver": _num(d.get("ver"), 1, 999, int) or 1}
     if tnow - _last_save.get(aid, 0) < SAVE_EVERY:
         return True   # nur live – Verlauf wird einmal pro Minute gespeichert
     _last_save[aid] = tnow
@@ -232,7 +255,7 @@ def record(aid: str, body: bytes) -> bool:
     _book(day, pend)
     wh[day] = round(wh.get(day, 0.0) + pend, 3)
     st["wh"] = {k: wh[k] for k in sorted(wh)[-35:]}   # Wh je Tag, 35 Tage
-    st["wmode"] = cur["wmode"]
+    st["wmode"], st["wparts"] = cur["wmode"], cur["wparts"]
     if pts and now - pts[-1][0] < 900:
         prev = pts[-1]
         for i, k in ((4, "rx_day"), (5, "tx_day")):
@@ -245,9 +268,7 @@ def record(aid: str, body: bytes) -> bool:
         a = next((x for x in _list() if x["id"] == aid), None)
         if a is not None and "idle_w" not in a:
             set_power(aid, wdef[0], wdef[1], POWER_DEF["extra"])
-    if d.get("host") or not st.get("info"):
-        st["info"] = {"host": _txt(d.get("host"), 40), "os": _txt(d.get("os"), 60), "cpu_name": _txt(d.get("cpu_name"), 60),
-                      "cores": _num(d.get("cores"), 1, 1024, int), "uptime": _num(d.get("uptime"), 0, 10**9, int)}
+    st["info"] = _info.get(aid) or st.get("info") or {}
     st["seen"] = now
     db.set_setting(f"agent_{aid}", json.dumps(st, separators=(",", ":")))
     return True
@@ -279,6 +300,7 @@ def overview() -> list[dict]:
         if rates and online:
             down, up = rates[-1][1], rates[-1][2]
         lv = _live.get(a["id"])
+        info = _info.get(a["id"]) or st.get("info") or {}
         if lv and now - lv["t"] < 10:   # Live-Werte (jede Sekunde) haben Vorrang
             online = True
             last = [int(lv["t"]), lv["cpu"], lv["mem_used"], lv["mem_total"], lv["rx"], lv["tx"], lv.get("watt")]
@@ -293,9 +315,13 @@ def overview() -> list[dict]:
             "tx_day": st.get("tx_day", 0) if st.get("day") == time.strftime("%Y-%m-%d") else 0,
             "cpu_hist": [(p[0], p[1]) for p in pts if p[1] is not None][-180:],
             "down_hist": [(t, d) for t, d, _ in rates][-180:],
-            "info": st.get("info", {}),
+            "info": info,
             "watt": (last[6] if last and len(last) > 6 else None) if online else None,
             "wmode": (lv or {}).get("wmode") or st.get("wmode") or "est",
+            "wparts": (lv or st).get("wparts") or {},
+            "os_kind": a.get("os", "windows"),
+            # Raspberry Pi: hat keinen Energiezähler, Stand 2 bringt dort nichts
+            "outdated": bool(info) and a.get("os") != "pi" and info.get("ver", 1) < AGENT_VER,
             "watt_hist": [(p[0], p[6]) for p in pts if len(p) > 6 and p[6] is not None][-180:],
             "wh_day": (st.get("wh") or {}).get(time.strftime("%Y-%m-%d"), 0.0) + _wh_pending.get(a["id"], 0.0),
         })
@@ -304,6 +330,11 @@ def overview() -> list[dict]:
 
 def fmt_watt(w) -> str:
     return "–" if w is None else (f"{w:.1f} W" if w < 10 else f"{w:.0f} W").replace(".", ",")
+
+
+def fmt_watt1(w) -> str:
+    """Mit einer Nachkommastelle – so lässt sich der Wert direkt mit HWiNFO vergleichen."""
+    return "–" if w is None else f"{w:.1f} W".replace(".", ",")
 
 
 def eur_to_usd(eur: float) -> float:
@@ -427,8 +458,8 @@ def windows_update() -> str:
     """Block für PowerShell: bringt einen schon eingerichteten Windows-Agenten auf den neuesten Stand.
     Adresse und Schlüssel werden aus dem vorhandenen Agenten übernommen – EarnWatch kennt den Schlüssel nicht im Klartext."""
     script = _TPL.read_text(encoding="utf-8")
-    return (
-        '$d = "$env:LOCALAPPDATA\\EarnWatchAgent"; $f = "$d\\agent.ps1"\n'
+    return (   # „& { … }“: ein einziger Befehl – sonst liefen beim Einfügen nach „return“ die nächsten Zeilen trotzdem
+        '& {\n$d = "$env:LOCALAPPDATA\\EarnWatchAgent"; $f = "$d\\agent.ps1"\n'
         "if (-not (Test-Path $f)) { Write-Host 'Kein EarnWatch-Agent auf diesem Rechner gefunden.' -ForegroundColor Red; return }\n"
         "$old = Get-Content -Raw $f\n"
         "$u = [regex]::Match($old, '\\$Url = ''([^'']+)''').Groups[1].Value; $k = [regex]::Match($old, '\\$hex = ''([0-9a-f]+)''').Groups[1].Value\n"
@@ -438,40 +469,63 @@ def windows_update() -> str:
         + _WIN_STOP +
         "Set-Content -Path $f -Encoding UTF8 -Value $new\n"
         'Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$f`""\n'
-        "Start-Sleep -Seconds 4\nif (Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object CommandLine -like '*EarnWatchAgent*') { Write-Host \"EarnWatch-Agent ist aktualisiert und laeuft.\" -ForegroundColor Green } else { Write-Host 'Der Agent ist gleich wieder beendet worden. Fehler anzeigen: powershell -NoProfile -ExecutionPolicy Bypass -File \"$env:LOCALAPPDATA\\EarnWatchAgent\\agent.ps1\"' -ForegroundColor Red }\n"
+        "Start-Sleep -Seconds 4\nif (Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | Where-Object CommandLine -like '*EarnWatchAgent*') { Write-Host \"EarnWatch-Agent ist aktualisiert und laeuft.\" -ForegroundColor Green } else { Write-Host 'Der Agent ist gleich wieder beendet worden. Fehler anzeigen: powershell -NoProfile -ExecutionPolicy Bypass -File \"$env:LOCALAPPDATA\\EarnWatchAgent\\agent.ps1\"' -ForegroundColor Red }\n}\n"
     )
 
 
 _TPL_LINUX = _TPL.with_name("linux.py")
 
 
+_SUDO = 'command -v sudo >/dev/null || sudo() { "$@"; }\n'   # als root ohne sudo (z. B. Proxmox) geht es direkt
+# ExecStartPre läuft als root: Den Energiezähler des Prozessors (Intel/AMD) darf sonst nur root lesen. Lesen darf ihn danach
+# nur der Agent. Virtuelle Maschinen und der Raspberry Pi haben keinen, dann passiert nichts.
+_LINUX_UNIT = (
+    "[Unit]\nDescription=EarnWatch-Agent\nAfter=network-online.target\nWants=network-online.target\n\n"
+    "[Service]\nUser=earnwatch-agent\n"
+    'ExecStartPre=-+/bin/sh -c "exec 2>/dev/null; cd /sys/class/powercap && chgrp earnwatch-agent intel-rapl:?/energy_uj && chmod 440 intel-rapl:?/energy_uj; true"\n'
+    "ExecStart=/usr/bin/python3 -I /opt/earnwatch-agent/agent.py\n"
+    "Restart=always\nRestartSec=10\nNice=10\nNoNewPrivileges=yes\nProtectSystem=strict\nProtectHome=yes\n"
+    "PrivateTmp=yes\nPrivateDevices=yes\nProtectKernelTunables=yes\nProtectControlGroups=yes\n"
+    "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\nCapabilityBoundingSet=\nMemoryMax=64M\n\n"
+    "[Install]\nWantedBy=multi-user.target\n"
+)
+
+
+def _linux_files(done: str) -> str:
+    """Programm und systemd-Dienst anlegen und (neu) starten – bei Einrichtung und Update gleich."""
+    return (
+        "sudo tee /opt/earnwatch-agent/agent.py >/dev/null <<'EWAGENT'\n" + _TPL_LINUX.read_text(encoding="utf-8").rstrip("\n") + "\nEWAGENT\n"
+        "printf '" + _LINUX_UNIT.replace("%", "%%") + "' | sudo tee /etc/systemd/system/earnwatch-agent.service >/dev/null\n"
+        "sudo systemctl daemon-reload && sudo systemctl enable earnwatch-agent && sudo systemctl restart earnwatch-agent && "
+        f"echo '{done}'\n"
+    )
+
+
 def linux_install(base_url: str, aid: str, key: str) -> str:
     """Ein Block fürs Terminal (Linux, Raspberry Pi): eigener Systembenutzer ohne Rechte, systemd-Dienst,
     Schlüssel nur für diesen Benutzer lesbar. Braucht python3 und systemd (auf Raspberry Pi OS, Debian,
     Ubuntu, Fedora usw. vorhanden)."""
-    script = _TPL_LINUX.read_text(encoding="utf-8")
-    unit = (
-        "[Unit]\nDescription=EarnWatch-Agent\nAfter=network-online.target\nWants=network-online.target\n\n"
-        "[Service]\nUser=earnwatch-agent\nExecStart=/usr/bin/python3 -I /opt/earnwatch-agent/agent.py\n"
-        "Restart=always\nRestartSec=10\nNice=10\nNoNewPrivileges=yes\nProtectSystem=strict\nProtectHome=yes\n"
-        "PrivateTmp=yes\nPrivateDevices=yes\nProtectKernelTunables=yes\nProtectControlGroups=yes\n"
-        "RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK\nCapabilityBoundingSet=\nMemoryMax=64M\n\n"
-        "[Install]\nWantedBy=multi-user.target\n"
-    )
     return (
+        _SUDO +
         "sudo useradd --system --no-create-home --shell /usr/sbin/nologin earnwatch-agent 2>/dev/null; "
         "sudo mkdir -p /opt/earnwatch-agent\n"
-        "sudo tee /opt/earnwatch-agent/agent.py >/dev/null <<'EWAGENT'\n" + script.rstrip("\n") + "\nEWAGENT\n"
         f"printf '%s\\n' '{base_url}' '{aid}' '{key}' | sudo tee /etc/earnwatch-agent.conf >/dev/null\n"
         "sudo chown root:earnwatch-agent /etc/earnwatch-agent.conf && sudo chmod 640 /etc/earnwatch-agent.conf\n"
-        "printf '" + unit.replace("%", "%%") + "' | sudo tee /etc/systemd/system/earnwatch-agent.service >/dev/null\n"
-        "sudo systemctl daemon-reload && sudo systemctl enable --now earnwatch-agent && "
-        "echo 'EarnWatch-Agent laeuft und startet ab jetzt automatisch.'\n"
+        + _linux_files("EarnWatch-Agent laeuft und startet ab jetzt automatisch.")
+    )
+
+
+def linux_update() -> str:
+    """Block fürs Terminal: bringt einen schon eingerichteten Agenten auf den neuesten Stand.
+    Adresse und Schlüssel bleiben in /etc/earnwatch-agent.conf."""
+    return (
+        _SUDO + "if [ ! -f /etc/earnwatch-agent.conf ]; then echo 'Kein EarnWatch-Agent auf diesem Rechner gefunden.'; else\n"
+        + _linux_files("EarnWatch-Agent ist aktualisiert und laeuft.") + "fi\n"
     )
 
 
 LINUX_UNINSTALL = (
-    "sudo systemctl disable --now earnwatch-agent; sudo rm -f /etc/systemd/system/earnwatch-agent.service "
+    _SUDO + "sudo systemctl disable --now earnwatch-agent; sudo rm -f /etc/systemd/system/earnwatch-agent.service "
     "/etc/earnwatch-agent.conf; sudo rm -rf /opt/earnwatch-agent; sudo userdel earnwatch-agent; sudo systemctl daemon-reload"
 )
 
@@ -515,7 +569,7 @@ def detail(aid: str) -> dict | None:
     for a in apps:
         a["bar"] = None if a["cpu"] is None else round(100 * a["cpu"] / top)
     o["apps"] = apps
-    o["has_apps"] = "apps" in lv
+    o["wlabel"] = watt_label(o["wmode"], o["wparts"])
     return o
 
 
@@ -528,6 +582,9 @@ def live_detail(aid: str) -> dict | None:
             "mem": None if o["mem_pct"] is None else round(o["mem_pct"], 1),
             "mem_txt": f"{fmt_bytes(o['mem_used'])} / {fmt_bytes(o['mem_total'])}",
             "down": fmt_bits(o["down"]), "up": fmt_bits(o["up"]), "watt": fmt_watt(o["watt"]),
+            "wmode": o["wmode"], "wlabel": o["wlabel"], "outdated": o["outdated"],
+            "wtotal": fmt_watt1(o["watt"]), "wcpu": fmt_watt1(o["wparts"].get("cpu")),
+            "wgpu": None if o["wparts"].get("gpu") is None else fmt_watt1(o["wparts"]["gpu"]),
             "wpct": None if o["watt"] is None else round(min(100, 100 * o["watt"] / max(1.0, power_cfg(aid)["max"] + power_cfg(aid)["extra"]))),
             "apps": [{"k": a["k"], "running": a["running"], "cpu": None if a["cpu"] is None else round(a["cpu"], 1), "bar": a["bar"],
                       "mem": fmt_bytes(a["mem"]) if a["mem"] is not None else "–",

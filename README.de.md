@@ -376,13 +376,37 @@ Clore.ai die vermieteten GPUs. Läuft nichts, verschwinden sie nach zwei Stunden
   kleiner systemd-Dienst eingerichtet, der als eigener Benutzer ohne Sonderrechte läuft und nur `python3` braucht.
 
 Danach meldet der Rechner jede Sekunde CPU, RAM, Download/Upload, Strom und die laufenden Verdienst-Apps.
-Jeder Rechner hat einen eigenen Schlüssel, jede Meldung ist unterschrieben.
+Jeder Rechner hat einen eigenen Schlüssel, jede Meldung ist unterschrieben. Gibt es ein neues Mess-Programm, zeigt die
+Seite des Rechners den Befehl zum Aktualisieren an.
 
 **Rechner in einem anderen Netz?** Er muss EarnWatch nur *erreichen*. Tailscale auf dem Rechner und dem Server
 installieren und beim Hinzufügen im Feld „Adresse“ die Tailscale-Adresse des Servers eintragen (z. B. `http://100.x.y.z:8080`).
 
-**Stromverbrauch** wird gemessen, wo Windows oder der Prozessor es hergibt, sonst aus der CPU-Last geschätzt. Für genaue
-Werte einmal Leerlauf- und Volllast-Watt mit einer Messsteckdose ablesen und auf der Seite des Rechners eintragen.
+### Stromverbrauch: gemessen oder geschätzt
+
+Auf der Seite des Rechners steht, woher der Wert kommt:
+
+| Rechner | Woher der Wert kommt |
+|---|---|
+| Windows 11 | Meist direkt von Windows, nichts einzustellen |
+| Windows 10, und überall wo „geschätzt“ steht | Aus **HWiNFO** (siehe unten) |
+| Linux mit Intel- oder AMD-Prozessor | Direkt vom Prozessor |
+| Raspberry Pi, virtuelle Maschinen | Geschätzt aus der CPU-Last |
+
+**Werte aus HWiNFO übernehmen** – einmal einstellen, die kostenlose Version genügt:
+
+1. HWiNFO öffnen, **Nur Sensoren** (Sensors-only) anhaken. Unter **Einstellungen** (Settings) **Auto-Start** anhaken, dann starten.
+2. Unten im Sensorfenster auf das Zahnrad **Sensoren konfigurieren** (Configure Sensors) klicken, Reiter **HWiNFO-Gadget** öffnen.
+3. Oben die Berichterstellung im Gadget aktivieren (**Enable reporting to Gadget**).
+4. In der Liste **CPU-Gesamt-Leistungsaufnahme** (CPU Package Power) anklicken und **Wert zum Gadget melden**
+   (Report value in Gadget) anhaken. Hat der PC eine eigene Grafikkarte, dasselbe mit **GPU Power**. Dann **OK**.
+
+HWiNFO muss dafür laufen, das Fenster kannst du minimieren. Die Alternative „Shared Memory Support“ erkennt EarnWatch auch,
+sie schaltet sich in der kostenlosen Version aber nach 12 Stunden ab.
+
+Gemessen werden Prozessor und Grafikkarte. Für Mainboard, RAM, SSD und Netzteil kommt ein fester Zuschlag dazu, den du auf der
+Seite des Rechners änderst. Bei geschätzten Werten trägst du dort Leerlauf- und Volllast-Watt ein. Beides lässt sich mit einer
+Messsteckdose einmal ablesen.
 
 **Alle zusammen:** Die Karte „Strom“ auf der Übersicht zeigt, wie viel Watt alle Rechner gerade brauchen, dazu Verbrauch
 und Kosten für Heute, Woche und Monat (ab dem zweiten Monat auch gesamt) und was davon nach Abzug vom Verdienst übrig
@@ -696,6 +720,7 @@ earnwatch/
 ├── umbrel-app-store.yml  # Umbrel Community App Store
 ├── kryptostar-earnwatch/ # die Umbrel-App (Beschreibung + Compose)
 ├── docs/screenshots/     # Bilder dieser Anleitung
+├── tests/                # prüft die Mess-Programme auf echtem Windows und Linux (läuft bei GitHub)
 └── app/earnwatch/        # Python-App (Starlette)
     ├── main.py           # Seiten, Login, Sicherheit, Zeitplan
     ├── collectors.py, services.py   # Abruf der Plattformen

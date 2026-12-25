@@ -375,13 +375,35 @@ Clore.ai. If nothing is running they disappear by themselves after two hours (re
   small systemd service that runs as its own unprivileged user and needs only `python3`.
 
 The computer then reports CPU, RAM, download/upload, power and the running earn apps every second.
-Each computer has its own key; every report is signed.
+Each computer has its own key; every report is signed. When there is a new agent, the computer's page shows the update command.
 
 **Computer in another network?** It only needs to *reach* EarnWatch. Install Tailscale on that computer and on your
 server and enter the server's Tailscale address (e.g. `http://100.x.y.z:8080`) in the "Adresse" field when adding it.
 
-**Power use** is measured where Windows or the CPU provides it, otherwise estimated from CPU load. For accurate numbers,
-read the idle and full-load watts once from a plug-in power meter and enter them on the computer's page.
+### Power use: measured or estimated
+
+The computer's page tells you where the value comes from:
+
+| Computer | Source |
+|---|---|
+| Windows 11 | Usually Windows itself, nothing to set up |
+| Windows 10, and wherever it says "geschätzt" (estimated) | **HWiNFO** (see below) |
+| Linux with an Intel or AMD CPU | The CPU itself |
+| Raspberry Pi, virtual machines | Estimated from CPU load |
+
+**Using HWiNFO's readings** – set it up once, the free version is enough:
+
+1. Open HWiNFO and tick **Sensors-only**. Under **Settings** tick **Auto Start**, then start it.
+2. At the bottom of the sensor window click the gear **Configure Sensors** and open the **HWiNFO Gadget** tab.
+3. Tick **Enable reporting to Gadget** at the top.
+4. Select **CPU Package Power** in the list and tick **Report value in Gadget**. If the PC has a dedicated graphics card, do the
+   same for **GPU Power**. Then click **OK**.
+
+HWiNFO has to keep running; you can minimise its window. EarnWatch also understands "Shared Memory Support", but the free version
+turns that off after 12 hours.
+
+CPU and graphics card are measured. Mainboard, RAM, SSD and power supply are added as a fixed value that you can change on the
+computer's page. For estimated values you enter idle and full-load watts there. A plug-in power meter gives you both numbers.
 
 **All together:** the "Strom" (power) card on the dashboard shows how many watts all computers use right now, plus usage
 and cost for today, this week and this month (from the second month on also in total) and what is left of your earnings.
@@ -691,6 +713,7 @@ earnwatch/
 ├── umbrel-app-store.yml  # Umbrel community app store
 ├── kryptostar-earnwatch/ # the Umbrel app (manifest + compose)
 ├── docs/screenshots/     # images in this guide
+├── tests/                # checks the agents on real Windows and Linux (runs on GitHub)
 └── app/earnwatch/        # Python app (Starlette)
     ├── main.py           # pages, login, security, scheduler
     ├── collectors.py, services.py   # fetching the platforms

@@ -1,0 +1,55 @@
+# Prüft die Mess-Programme für die Rechner-Überwachung auf echtem Windows und Linux (tests/agent_test.py).
+name: Agent-Test
+on:
+  push:
+    branches: [main]
+    paths: ["app/earnwatch/agents.py", "app/earnwatch/agent_tpl/**", "tests/**", ".github/workflows/agent-test.yml"]
+  pull_request:
+    paths: ["app/earnwatch/agents.py", "app/earnwatch/agent_tpl/**", "tests/**", ".github/workflows/agent-test.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  agent:
+    name: Agent auf ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python-Pakete
+        shell: bash
+        run: |
+          PY=$(command -v python || command -v python3); "$PY" --version
+          "$PY" -m pip install --quiet --user --break-system-packages --require-hashes --only-binary :all: -r app/requirements.txt
+      # Der letzte Stand ohne Versionsnummer: So sehen die Agenten aus, die schon auf den Rechnern laufen
+      - name: Alten Agenten holen
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          git fetch -q --depth 1 origin b5db14c9a5e74c0070f0622b28bc82ef47dba766
+          git show FETCH_HEAD:app/earnwatch/agent_tpl/windows.ps1 > "$RUNNER_TEMP/alt.ps1"
+      - name: Echtzeitschutz einschalten
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Set-MpPreference -DisableRealtimeMonitoring $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend
+          Get-MpPreference | Select-Object ExclusionPath, ExclusionProcess | Format-List
+          foreach ($x in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $x -ErrorAction SilentlyContinue }
+          (Get-MpComputerStatus).RealTimeProtectionEnabled
+      - name: Agent testen (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: python tests/agent_test.py "$RUNNER_TEMP/alt.ps1"
+      - name: Agent testen (Linux)
+        if: runner.os == 'Linux'
+        run: python3 tests/agent_test.py

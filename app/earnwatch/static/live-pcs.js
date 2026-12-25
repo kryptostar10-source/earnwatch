@@ -41,20 +41,44 @@
     t = document.querySelectorAll("[data-won]");
     for (i = 0; i < t.length; i++) t[i].textContent = on;
   }
+  function show(sel, on) {
+    var t = document.querySelector(sel);
+    if (t) t.hidden = !on;
+    return t;
+  }
   function applyDetail(d) {
+    if (!d.outdated && document.getElementById("update")) return location.reload();   // neues Mess-Programm läuft: Hinweis weg
     apply([d]);
     var st = document.querySelector('[data-k="status"]');
     if (st) { st.textContent = d.online ? "online" : "offline"; st.classList.toggle("ok", !!d.online); }
+    // Strom: gemessen oder geschätzt, und wie sich die Watt aufteilen
+    var measured = d.wmode !== "est", pill = document.querySelector('[data-k="wlabel"]');
+    if (pill) { pill.textContent = d.wlabel; pill.classList.toggle("ok", measured); }
+    set(document, "wkind", measured ? "gemessen" : "geschätzt");
+    set(document, "wcpu", d.wcpu);
+    set(document, "wtotal", d.wtotal);
+    if (d.wgpu) set(document, "wgpu", d.wgpu);
+    set(document, "wname", d.wmode === "meter" ? "davon Prozessor" : "Prozessor");
+    show("[data-wparts]", measured && d.online && d.wcpu !== "–");
+    show("[data-wgpu]", !!d.wgpu);
+    show("[data-wrest]", d.wmode === "cpu");
+    show("[data-whow]", !measured && d.online);
+    // Verdienst-Apps: nur was gerade läuft
+    var any = false;
     for (var i = 0; i < d.apps.length; i++) {
       var a = d.apps[i], row = document.querySelector('[data-app="' + a.k + '"]');
       if (!row) continue;
-      row.classList.toggle("off", !a.running);
-      set(row, "state", a.running ? "läuft" : "nicht gestartet");
+      row.hidden = !a.running;
+      if (!a.running) continue;
+      any = true;
       set(row, "cpu", a.cpu == null ? "–" : a.cpu.toFixed(1) + " %");
       set(row, "mem", a.mem);
       set(row, "io", a.io);
       bar(row, "cpubar", a.bar);
     }
+    show("[data-apps]", any);
+    var none = show("[data-noapps]", !any);
+    if (none) none.textContent = d.online ? "Gerade läuft hier keine Verdienst-App. Sobald eine startet, erscheint sie von selbst." : "Der Rechner ist offline.";
   }
   function tick() {
     if (busy || document.hidden || !document.querySelector("[data-pc]")) return;

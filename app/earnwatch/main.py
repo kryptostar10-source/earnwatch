@@ -52,6 +52,7 @@ templates.env.globals["limit"] = charts.limit
 templates.env.globals["hashfmt"] = charts.hashfmt
 templates.env.globals["fmt_bits"] = agents.fmt_bits
 templates.env.globals["fmt_watt"] = agents.fmt_watt
+templates.env.globals["fmt_watt1"] = agents.fmt_watt1
 # Farben der Plattformen aus services.py (die der älteren stehen in style.css). In style.css gelten Hell und Frost danach trotzdem.
 PF_CSS = "".join(f"[data-pf={k}]{{--pc:{m['color']}}}.dot[data-pf={k}]{{background:{m['color']}}}"
                  f".badge[data-pf={k}]{{color:color-mix(in srgb,{m['color']} 52%,#fff);background:color-mix(in srgb,{m['color']} 24%,transparent)}}\n"
@@ -1327,7 +1328,10 @@ async def settings_page(request: Request):
         "eur_rate": float(db.get_setting("eur_rate", "0") or 0),
         "eur_rate_ts": int(db.get_setting("eur_rate_ts", "0") or 0),
         "pcs": agents.all_agents(),
-        "win_update": agents.windows_update() if any(a.get("os", "windows") == "windows" for a in agents.all_agents()) else "",
+        "agent_updates": [(titel, block()) for titel, arten, block in (
+            ("Windows", ("windows",), agents.windows_update), ("Linux", ("linux",), agents.linux_update))
+            if any(a.get("os", "windows") in arten for a in agents.all_agents())],
+        "pcs_old": {o["id"] for o in agents.overview() if o["outdated"]},
         "wallinfo": walls.WALLS[current_wall()[0]],
         "photo": wallpaper.current(),
         "presets": wallpaper.PRESETS,
@@ -1838,7 +1842,8 @@ async def pc_page(request: Request):
     pw = await run_in_threadpool(agents.power, d["id"])
     t = (await run_in_threadpool(stats.compute))["totals"]
     earn = {"today": t["today"], "month": t["month"]}
-    return render(request, "pc.html", {"user": user, "pc": d, "app_icons": icons_ok, "platforms": PLATFORMS, "pc_live": True,
+    update = "" if not d["outdated"] else agents.windows_update() if d["os_kind"] == "windows" else agents.linux_update()
+    return render(request, "pc.html", {"user": user, "pc": d, "update": update, "app_icons": icons_ok, "platforms": PLATFORMS, "pc_live": True,
                                        "pw": pw, "earn": earn, "kwh_svg": charts.kwh_bars(pw["days"])})
 
 
