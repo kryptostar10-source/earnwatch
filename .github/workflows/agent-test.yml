@@ -25,7 +25,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Python-Pakete
-        run: python3 -m pip install --quiet --user --break-system-packages --require-hashes --only-binary :all: -r app/requirements.txt
+        shell: bash
+        run: |
+          PY=$(command -v python || command -v python3); "$PY" --version
+          "$PY" -m pip install --quiet --user --break-system-packages --require-hashes --only-binary :all: -r app/requirements.txt
       # Der letzte Stand ohne Versionsnummer: So sehen die Agenten aus, die schon auf den Rechnern laufen
       - name: Alten Agenten holen
         if: runner.os == 'Windows'
