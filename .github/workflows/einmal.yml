@@ -24,20 +24,6 @@ jobs:
           git show b5db14c:app/earnwatch/agent_tpl/windows.ps1 > "$RUNNER_TEMP/t/alt.ps1"
           git show 0b35bc8^:app/earnwatch/agent_tpl/windows.ps1 > "$RUNNER_TEMP/t/gemeldet.ps1"
           cp app/earnwatch/agent_tpl/windows.ps1 "$RUNNER_TEMP/t/neu.ps1"
-      - name: Defender-Gegenprobe
-        shell: powershell
-        run: |
-          $mp = (Get-ChildItem "$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" | Sort-Object FullName | Select-Object -Last 1).FullName
-          & $mp -SignatureUpdate | Select-Object -Last 1
-          $d = "$env:RUNNER_TEMP\t"
-          # harmloser Standard-Testtext der Virenscanner (EICAR), zusammengesetzt, damit diese Datei selbst sauber bleibt
-          $e = 'X5O!P%@AP[4\PZX54(P^)7CC)7}$' + 'EICAR-STANDARD-ANTIVIRUS' + '-TEST-FILE!$H+H*'
-          [IO.File]::WriteAllText("$d\probe.txt", $e)
-          foreach ($f in 'probe.txt', 'gemeldet.ps1', 'alt.ps1', 'neu.ps1') {
-            $o = & $mp -Scan -ScanType 3 -File "$d\$f" -DisableRemediation; Write-Host "$f -> $LASTEXITCODE : $($o | Select-String 'found|Threat  ' | Select-Object -First 2)"
-          }
-          Remove-Item "$d\probe.txt" -ErrorAction SilentlyContinue
-          exit 0
       - name: Verbrauch alt gegen neu
         shell: powershell
         run: |
@@ -49,8 +35,10 @@ jobs:
           $i = 0
           foreach ($x in 1..60) { Set-ItemProperty $k "Sensor$i" 'CPU [#0]: Intel Core i5-6500T: Enhanced'; Set-ItemProperty $k "Label$i" "Core $x VID"; Set-ItemProperty $k "Value$i" '1.100 V'; Set-ItemProperty $k "ValueRaw$i" '1.100'; $i++ }
           Set-ItemProperty $k "Sensor$i" 'CPU [#0]: Intel Core i5-6500T: Enhanced'; Set-ItemProperty $k "Label$i" 'CPU Package Power'; Set-ItemProperty $k "Value$i" '9.812 W'; Set-ItemProperty $k "ValueRaw$i" '9.812'
-          foreach ($v in 'alt', 'neu', 'neu mit HWiNFO') {
-            if ($v -like '*HWiNFO') { Copy-Item C:\Windows\System32\PING.EXE "$d\HWiNFO64.exe"; $hw = Start-Process "$d\HWiNFO64.exe" -ArgumentList '-n 900 127.0.0.1' -PassThru -WindowStyle Hidden }
+          Remove-Item 'HKCU:\Software\HWiNFO64' -Recurse -Force
+          $reg = { $k = 'HKCU:\Software\HWiNFO64\VSB'; New-Item $k -Force | Out-Null; foreach ($q in @(0,'IA Cores Power','5.5'),@(1,'CPU Package Power','9.812')) { Set-ItemProperty $k "Sensor$($q[0])" 'CPU [#0]: Intel Core i5-6500T: Enhanced'; Set-ItemProperty $k "Label$($q[0])" $q[1]; Set-ItemProperty $k "Value$($q[0])" ($q[2] + ' W'); Set-ItemProperty $k "ValueRaw$($q[0])" $q[2] } }
+          foreach ($v in 'alt', 'neu', 'alt', 'neu', 'neu mit HWiNFO') {
+            if ($v -like '*HWiNFO') { & $reg; Copy-Item C:\Windows\System32\PING.EXE "$d\HWiNFO64.exe"; $hw = Start-Process "$d\HWiNFO64.exe" -ArgumentList '-n 900 127.0.0.1' -PassThru -WindowStyle Hidden }
             $s = (Get-Content -Raw -Encoding UTF8 "$d\$($v.Split(' ')[0]).ps1").Replace('__URL__', 'http://127.0.0.1:8099').Replace('__ID__', 'aaaaaaaaaaaa').Replace('__KEY__', ('ab' * 32))
             Set-Content "$d\lauf.ps1" $s -Encoding UTF8
             $p = Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$d\lauf.ps1`"" -PassThru -WindowStyle Hidden
@@ -61,20 +49,3 @@ jobs:
             Write-Host ("{0}: Agent {1:N0} ms/min, WMI {2:N0} ms/min, {3:N0} MB, beendet={4}" -f $v, ($b - $a), ($w1 - $w0), ($p.WorkingSet64 / 1MB), $p.HasExited)
             Stop-Process -Id $p.Id -Force
           }
-      - name: Als normaler Benutzer ohne Admin-Rechte
-        shell: powershell
-        run: |
-          $pw = ConvertTo-SecureString ('Aa1!' + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
-          New-LocalUser normal -Password $pw | Out-Null; Add-LocalGroupMember -SID S-1-5-32-545 -Member normal -ErrorAction SilentlyContinue
-          $code = @'
-          $ErrorActionPreference = 'Continue'
-          "Admin: " + ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
-          foreach ($c in 'Win32_PerfRawData_PowerMeterCounter_EnergyMeter','Win32_PerfRawData_PowerMeterCounter_PowerMeter','Win32_PerfRawData_Counters_ProcessorInformation','Win32_PerfFormattedData_PerfOS_Processor') {
-            $e = $null; $r = @(Get-CimInstance -Query "SELECT * FROM $c" -ErrorAction SilentlyContinue -ErrorVariable e); "$c : $($r.Count) Werte, Fehler: $($e.Count) $($e | Select-Object -First 1)"
-          }
-          '@
-          New-Item C:\probe -ItemType Directory -Force | Out-Null; icacls C:\probe /grant 'Users:(OI)(CI)M' | Out-Null
-          [IO.File]::WriteAllText('C:\probe\n.ps1', $code)
-          $cred = New-Object Management.Automation.PSCredential 'normal', $pw
-          Start-Process powershell.exe -Credential $cred -WorkingDirectory C:\probe -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command "& C:\probe\n.ps1 *> C:\probe\aus.txt"' -Wait -WindowStyle Hidden
-          Get-Content C:\probe\aus.txt

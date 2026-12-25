@@ -250,7 +250,10 @@ function Get-WindowsDevice {
   return $null
 }
 
+$script:wAt = [DateTime]::MinValue; $script:wLast = $null
 function Get-Watt {
+  if (((Get-Date) - $script:wAt).TotalSeconds -lt 1.8) { return $script:wLast }   # alle 2 s reicht: öfter misst HWiNFO auch nicht
+  $script:wAt = Get-Date; $script:wLast = $null
   $hw = Get-HwMemory
   if (-not $hw -or $null -eq $hw.cpu) { $g = Get-HwGadget; if ($g -and ($null -ne $g.cpu -or -not $hw)) { $hw = $g } }
   $cpu = $null; $gpu = $null; $via = 'hwinfo'
@@ -263,6 +266,7 @@ function Get-Watt {
   if ($null -ne $all -and $all -ge [double]$cpu + [double]$gpu) { $r.watt = [math]::Round($all, 2); $r.wsrc = 'meter'; $r.wvia = 'windows' }
   elseif ($null -ne $cpu) { $r.watt = [math]::Round($cpu + [double]$gpu, 2); $r.wsrc = 'cpu'; $r.wvia = $via }
   else { return $null }
+  $script:wLast = $r
   return $r
 }
 
