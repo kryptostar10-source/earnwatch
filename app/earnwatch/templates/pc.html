@@ -13,7 +13,7 @@
 {% if update %}
 <section class="card pcupd" id="update">
   <h2>Neues Mess-Programm für „{{ pc.name }}“</h2>
-  <p>Es misst den <b>echten Stromverbrauch</b>, statt ihn zu schätzen. Name, Adresse und Schlüssel bleiben gleich.</p>
+  <p>{% if pc.os_kind == 'windows' %}Es holt den <b>echten Stromverbrauch</b> aus HWiNFO oder Windows, statt ihn zu schätzen.{% else %}Es misst den <b>echten Stromverbrauch</b> des Prozessors. In virtuellen Maschinen geht das nicht, dort wird weiter geschätzt.{% endif %} Name, Adresse und Schlüssel bleiben gleich.</p>
   <ol class="howto big">
     {% if pc.os_kind == 'windows' %}<li>Auf diesem PC <b>Start</b> → „PowerShell“ eintippen → <b>Windows PowerShell</b> öffnen (ohne Admin-Rechte).</li>
     <li>Ins Feld klicken, <b>Strg + A</b>, <b>Strg + C</b>, in PowerShell mit Rechtsklick einfügen, <b>Enter</b>. Fragt Windows nach, auf „Trotzdem einfügen“ klicken.</li>

@@ -320,7 +320,8 @@ def overview() -> list[dict]:
             "wmode": (lv or {}).get("wmode") or st.get("wmode") or "est",
             "wparts": (lv or st).get("wparts") or {},
             "os_kind": a.get("os", "windows"),
-            "outdated": bool(info) and info.get("ver", 1) < AGENT_VER,
+            # Raspberry Pi: hat keinen Energiezähler, Stand 2 bringt dort nichts
+            "outdated": bool(info) and a.get("os") != "pi" and info.get("ver", 1) < AGENT_VER,
             "watt_hist": [(p[0], p[6]) for p in pts if len(p) > 6 and p[6] is not None][-180:],
             "wh_day": (st.get("wh") or {}).get(time.strftime("%Y-%m-%d"), 0.0) + _wh_pending.get(a["id"], 0.0),
         })
