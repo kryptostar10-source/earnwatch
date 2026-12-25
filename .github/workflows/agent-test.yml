@@ -1,0 +1,39 @@
+# Prüft den Windows-Agenten auf einem echten Windows (vorläufig: nur nachsehen, wie die Energiezähler heißen)
+name: Agent-Test
+on:
+  push:
+    branches: [strom-messung]
+permissions:
+  contents: read
+jobs:
+  zaehler:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Energiezähler ansehen
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          Write-Host '--- Klassen'
+          Get-CimClass -ClassName 'Win32_Perf*Meter*' | ForEach-Object { $_.CimClassName }
+          foreach ($n in 'Win32_PerfFormattedData_Counters_EnergyMeter','Win32_PerfFormattedData_Counters_PowerMeter','Win32_PerfFormattedData_PowerMeterCounter_EnergyMeter','Win32_PerfFormattedData_PowerMeterCounter_PowerMeter') {
+            $c = Get-CimClass -ClassName $n -ErrorAction SilentlyContinue
+            Write-Host "$n : $([bool]$c)"
+          }
+          Write-Host '--- Eigenschaften'
+          foreach ($c in (Get-CimClass -ClassName 'Win32_PerfRawData*EnergyMeter')) {
+            foreach ($p in $c.CimClassProperties) { if ($p.Name -in 'Power','Energy','Time') { Write-Host ($c.CimClassName + ' ' + $p.Name + ' ' + $p.CimType + ' ' + (($p.Qualifiers | ForEach-Object { $_.Name + '=' + $_.Value }) -join '; ')) } }
+          }
+          Write-Host '--- Werte'
+          foreach ($c in (Get-CimClass -ClassName 'Win32_PerfFormattedData*Meter*')) { Write-Host $c.CimClassName; Get-CimInstance $c.CimClassName | Select-Object Name, Power, Energy, Time | Format-Table | Out-String | Write-Host }
+          Write-Host '--- Get-Counter'
+          Get-Counter -ListSet '*Energy*','*Power*' -ErrorAction SilentlyContinue | ForEach-Object { $_.CounterSetName; $_.Description; $_.Paths; $_.PathsWithInstances }
+          Write-Host '--- HWiNFO-Register'
+          Test-Path 'HKCU:\Software\HWiNFO64'
+          Write-Host '--- Defender'
+          Get-ChildItem "$env:ProgramFiles\Windows Defender\MpCmdRun.exe","$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+          Get-MpComputerStatus -ErrorAction SilentlyContinue | Select-Object AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureLastUpdated | Format-List | Out-String | Write-Host
