@@ -13,7 +13,7 @@
 {% if update %}
 <section class="card pcupd" id="update">
   <h2>Neues Mess-Programm für „{{ pc.name }}“</h2>
-  <p>{% if pc.os_kind == 'windows' %}Es holt den <b>echten Stromverbrauch</b> aus HWiNFO oder Windows, statt ihn zu schätzen.{% else %}Es misst den <b>echten Stromverbrauch</b> des Prozessors. In virtuellen Maschinen geht das nicht, dort wird weiter geschätzt.{% endif %} Name, Adresse und Schlüssel bleiben gleich.</p>
+  <p>Es erkennt jetzt <b>{{ pc.known|length }} Verdienst-Apps</b> statt nur zehn. {% if pc.info.get('ver', 1) >= 2 or pc.os_kind == 'pi' %}{% elif pc.os_kind == 'windows' %}Außerdem holt es den <b>echten Stromverbrauch</b> aus HWiNFO oder Windows, statt ihn zu schätzen.{% else %}Außerdem misst es den <b>echten Stromverbrauch</b> des Prozessors. In virtuellen Maschinen geht das nicht, dort wird weiter geschätzt.{% endif %} Name, Adresse und Schlüssel bleiben gleich.</p>
   <ol class="howto big">
     {% if pc.os_kind == 'windows' %}<li>Auf diesem PC <b>Start</b> → „PowerShell“ eintippen → <b>Windows PowerShell</b> öffnen (ohne Admin-Rechte).</li>
     <li>Ins Feld klicken, <b>Strg + A</b>, <b>Strg + C</b>, in PowerShell mit Rechtsklick einfügen, <b>Enter</b>. Fragt Windows nach, auf „Trotzdem einfügen“ klicken.</li>
@@ -99,7 +99,7 @@
       <div class="approw" role="row" data-app="{{ a.k }}"{% if not a.running %} hidden{% endif %}>
         <span class="appname" role="cell">
           {% set ic = app_icons.get(a.pf) %}
-          {% if ic %}<img src="/icon/{{ a.pf }}?v={{ ic[1] }}" alt="" width="28" height="28" class="appic">
+          {% if ic %}<img src="/icon/{{ a.pf }}?v={{ ic[1] }}" alt="" width="28" height="28" class="appic" loading="lazy">
           {% else %}<svg class="appic" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect width="28" height="28" rx="8" fill="{{ platforms[a.pf].color }}"/><text x="14" y="18" text-anchor="middle">{{ platforms[a.pf].short }}</text></svg>{% endif %}
           <span><b>{{ a.name }}</b><small>läuft</small></span>
         </span>
@@ -112,6 +112,10 @@
     {% if 'Windows' in (pc.info.os or 'Windows') %}<p class="muted small">* Datendurchsatz der App (lesen + schreiben). Windows zeigt den Internetverkehr einzelner Programme nur mit Admin-Rechten – bei Honeygain &amp; Co. ist dieser Wert aber fast reiner Netzwerkverkehr. CPU in % der gesamten Rechenleistung.</p>
     {% else %}<p class="muted small">Auf Linux und dem Raspberry Pi erkennt der Agent die Apps auch in Docker-Containern und zeigt CPU (in % der gesamten Rechenleistung) und Arbeitsspeicher. Den Datenverkehr einzelner Apps kann er ohne Root-Rechte nicht lesen – der Gesamtverkehr steht oben bei Download/Upload.</p>{% endif %}
     </div>
+    {% if not update %}<details class="small knownapps"><summary class="muted">Welche Apps werden erkannt?</summary>
+      <p class="muted small">{{ pc.known|join(', ') }}.</p>
+      <p class="muted small">Browser-Erweiterungen wie Dawn oder Teneo, Handy-Apps und eigene Geräte wie Helium haben auf dem PC kein eigenes Programm und können hier nicht erscheinen.</p>
+    </details>{% endif %}
   </section>
 </section>
 {% endblock %}

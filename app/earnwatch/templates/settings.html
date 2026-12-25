@@ -191,7 +191,7 @@
       <form method="post" action="/settings/agent_del" class="inlineform"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ pc.id }}"><button class="btn danger sm">Entfernen</button></form></li>
   {% endfor %}</ul>{% endif %}
   {% for titel, block in agent_updates %}<details class="agentupd">
-    <summary>Mess-Programm aktualisieren: {{ titel }} <span class="muted small">(misst den echten Stromverbrauch)</span></summary>
+    <summary>Mess-Programm aktualisieren: {{ titel }} <span class="muted small">(erkennt mehr Verdienst-Apps, misst den echten Stromverbrauch)</span></summary>
     <p class="muted small">In <b>{{ 'PowerShell' if titel == 'Windows' else 'ein Terminal' }}</b> auf dem Rechner einfügen und Enter drücken. Name, Adresse und Schlüssel bleiben gleich – nichts neu einrichten.</p>
     <textarea class="code" readonly rows="4" spellcheck="false">{{ block }}</textarea>
   </details>{% endfor %}

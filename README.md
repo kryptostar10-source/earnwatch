@@ -376,6 +376,7 @@ Clore.ai. If nothing is running they disappear by themselves after two hours (re
 
 The computer then reports CPU, RAM, download/upload, power and the running earn apps every second.
 Each computer has its own key; every report is signed. When there is a new agent, the computer's page shows the update command.
+The same page lists which apps are recognised; browser extensions, phone apps and separate devices (e.g. Helium) have no program on the PC.
 
 **Computer in another network?** It only needs to *reach* EarnWatch. Install Tailscale on that computer and on your
 server and enter the server's Tailscale address (e.g. `http://100.x.y.z:8080`) in the "Adresse" field when adding it.

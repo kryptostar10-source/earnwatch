@@ -29,17 +29,41 @@ _live: dict[str, dict] = {}        # aktuelle Werte je Rechner (nur im Speicher)
 _last_save: dict[str, float] = {}  # wann zuletzt in die Datenbank geschrieben
 _info: dict[str, dict] = {}        # feste Angaben (Name, System, Stand des Mess-Programms) – kommen nur einmal pro Minute
 MIN_GAP = 0.7                      # höchstens ~1 Meldung pro Sekunde
-# Verdienst-Apps, die der Agent auf dem PC erkennt (Schlüssel -> Plattform in EarnWatch)
-APPS = {"honeygain": ("honeygain", "Honeygain"), "jumptask": ("honeygain_jt", "JumpTask"),
-        "earnapp": ("earnapp", "EarnApp"), "pawns": ("pawns", "Pawns.app"), "bitping": ("bitping", "Bitping"),
-        "earnfm": ("earnfm", "Earn.fm"), "wipter": ("wipter", "Wipter"), "bytelixir": ("bytelixir", "Bytelixir"),
-        "grass": ("grass", "Grass"), "idlepay": ("idlepay", "IdlePay")}
+# Verdienst-Apps, die der Agent erkennt: Schlüssel -> (Plattform, Name, Programmnamen). Neue Plattform mit eigenem Programm?
+# Hier eintragen und AGENT_VER erhöhen, die Mess-Programme bekommen die Liste von hier.
+# Programmnamen: klein, mit | getrennt, ^ = Anfang, $ = Ende (sonst reicht ein Teil des Namens). Bei Allerweltswörtern eng
+# fassen: „flux“ ist auch ein Bildschirmfilter, „sentinel“ auch ein Virenschutz. Der erste Treffer zählt.
+# Browser-Erweiterungen (Dawn, Teneo …), Handy-Apps und Kästchen (Helium, Deeper) haben kein eigenes Programm.
+APPS = {
+    "honeygain": ("honeygain", "Honeygain", "honeygain"), "jumptask": ("honeygain_jt", "JumpTask", "jumptask"),
+    "earnapp": ("earnapp", "EarnApp", "earnapp"), "pawns": ("pawns", "Pawns.app", "pawns"),
+    "bitping": ("bitping", "Bitping", "bitping"), "earnfm": ("earnfm", "Earn.fm", "earnfm|earn.fm"),
+    "wipter": ("wipter", "Wipter", "wipter"), "bytelixir": ("bytelixir", "Bytelixir", "bytelixir"),
+    "grass": ("grass", "Grass", "grass"), "idlepay": ("idlepay", "IdlePay", "idlepay"),
+    "traffmonetizer": ("traffmonetizer", "Traffmonetizer", "traffmonetizer"), "repocket": ("repocket", "Repocket", "repocket"),
+    "packetstream": ("packetstream", "PacketStream", "packetstream|^psclient|^pslauncher"),
+    "proxyrack": ("proxyrack", "ProxyRack", "proxyrack"), "proxylite": ("proxylite", "ProxyLite", "proxylite"),
+    "proxybasexyz": ("proxybasexyz", "ProxyBase Markets", "^proxybase-cli"),
+    "proxybase": ("proxybase", "ProxyBase", "proxybase|^peer-cli"),
+    "mysterium": ("mysterium", "MystNodes", "^myst$|mysterium"), "storj": ("storj", "Storj", "storagenode|storj"),
+    "anyone": ("anyone", "Anyone Protocol", "^anon$|anyone-relay"), "urnetwork": ("urnetwork", "URnetwork", "urnetwork|bringyour"),
+    "sia": ("sia", "Sia (hostd)", "^hostd$"), "theta": ("theta", "Theta Edge Node", "theta edge|theta-edge|thetaedge"),
+    "bytebenefit": ("bytebenefit", "Bytebenefit", "bytebenefit"), "ebesucher": ("ebesucher", "eBesucher", "ebesucher"),
+    "passiveapp": ("passiveapp", "PassiveApp", "passiveapp"), "sentinel": ("sentinel", "Sentinel dVPN", "sentinelnode|sentinel-dvpn"),
+    "spide": ("spide", "Spide", "^spide$"), "titan": ("titan", "Titan Network", "titan-edge|titan network"),
+    "uprock": ("uprock", "UpRock", "uprock"), "salad": ("salad", "Salad", "^salad"), "vast": ("vast", "Vast.ai", "vastai|vast_ai"),
+    "clore": ("clore", "Clore.ai", "^clore"), "flux": ("flux", "Flux", "^fluxd$|fluxbench|fluxnode"),
+    "golem": ("golem", "Golem Network", "^golem|^yagna"), "ionet": ("ionet", "io.net", "^io.net|^io_net|^io-worker"),
+    "nosana": ("nosana", "Nosana", "nosana"), "duinocoin": ("duinocoin", "Duino-Coin", "^duino|^duco|pc_miner|avr_miner"),
+    "unmineable": ("unmineable", "unMineable", "unmineable"), "kryptex": ("kryptexxmr", "Kryptex", "kryptex"),
+    "xmrig": ("xmrig", "XMRig", "xmrig"), "srbminer": ("srbminer", "SRBMiner", "srbminer"),
+}
 _app_hist: dict[str, dict[str, list]] = {}   # je Rechner, je App: letzte 5 Min. CPU (nur im Speicher)
 SAVE_EVERY = 60
 # Stromverbrauch: gemessen (Windows-Energiezähler) oder aus der CPU-Last geschätzt
 POWER_DEF = {"idle": 7.0, "max": 35.0, "extra": 4.0}
 PRICE_DEF = 0.35                   # Euro pro kWh
-AGENT_VER = 2                      # Stand der Mess-Programme in agent_tpl/ (dort „ver“): meldet ein Rechner weniger, bietet seine Seite das Update an
+AGENT_VER = 3                      # Stand der Mess-Programme in agent_tpl/ (dort „ver“): meldet ein Rechner weniger, bietet seine Seite das Update an
 WATT_VIA = {"hwinfo": "HWiNFO", "windows": "Windows"}   # Quelle der Messung (fehlt sie, ist es der Prozessor-Zähler von Linux)
 _wh_pending: dict[str, float] = {} # Wh seit der letzten Speicherung (im Speicher)
 _pcfg: dict[str, tuple[float, dict]] = {}
@@ -216,8 +240,8 @@ def record(aid: str, body: bytes) -> bool:
         for k, out in (("rx", "down"), ("tx", "up")):
             cur[out] = ((cur[k] - prev[k]) * 8 / dt) if None not in (cur[k], prev[k]) and cur[k] >= prev[k] else prev.get(out)
     apps = {}
-    for a in (d.get("apps") or [])[:20] if isinstance(d.get("apps"), list) else []:
-        if not isinstance(a, dict) or a.get("k") not in APPS:
+    for a in (d.get("apps") or [])[:40] if isinstance(d.get("apps"), list) else []:
+        if not isinstance(a, dict) or str(a.get("k")) not in APPS:
             continue
         apps[a["k"]] = {"cpu": _num(a.get("cpu"), 0, 100), "mem": _num(a.get("mem"), 0, 2**44, int),
                         "io": _num(a.get("io"), 0, 2**40, int), "n": _num(a.get("n"), 0, 999, int)}
@@ -320,8 +344,7 @@ def overview() -> list[dict]:
             "wmode": (lv or {}).get("wmode") or st.get("wmode") or "est",
             "wparts": (lv or st).get("wparts") or {},
             "os_kind": a.get("os", "windows"),
-            # Raspberry Pi: hat keinen Energiezähler, Stand 2 bringt dort nichts
-            "outdated": bool(info) and a.get("os") != "pi" and info.get("ver", 1) < AGENT_VER,
+            "outdated": bool(info) and info.get("ver", 1) < AGENT_VER,
             "watt_hist": [(p[0], p[6]) for p in pts if len(p) > 6 and p[6] is not None][-180:],
             "wh_day": (st.get("wh") or {}).get(time.strftime("%Y-%m-%d"), 0.0) + _wh_pending.get(a["id"], 0.0),
         })
@@ -435,9 +458,21 @@ def fmt_bytes(n) -> str:
 _TPL = __import__("pathlib").Path(__file__).with_name("agent_tpl") / "windows.ps1"
 
 
+def _script(tpl) -> str:
+    """Mess-Programm mit eingesetzter App-Liste und Versionsnummer."""
+    names = [(p, k) for k, (_, _, pat) in APPS.items() for p in pat.split("|")]
+    if tpl == _TPL:
+        keys = ";\n  ".join(f"'{pat}'='{k}'" for k, (_, _, pat) in APPS.items())
+        like = " OR ".join(f"Name LIKE '{'' if p.startswith('^') else '%'}{p.strip('^$')}%'" for p, _ in names)
+        apps, extra = "[ordered]@{\n  " + keys + " }", like
+    else:
+        apps, extra = "{\n" + "".join(f'    "{k}": r"{pat}",\n' for k, (_, _, pat) in APPS.items()) + "}", ""
+    return (tpl.read_text(encoding="utf-8").replace("__APPS__", apps).replace("__LIKE__", extra).replace("__VER__", str(AGENT_VER)))
+
+
 def windows_install(base_url: str, aid: str, key: str) -> str:
     """Ein Block zum Einfügen in PowerShell: legt den Agenten an, startet ihn und trägt ihn in den Autostart ein."""
-    script = _TPL.read_text(encoding="utf-8").replace("__URL__", base_url).replace("__ID__", aid).replace("__KEY__", key)
+    script = _script(_TPL).replace("__URL__", base_url).replace("__ID__", aid).replace("__KEY__", key)
     return (
         _WIN_STOP +
         '$d = "$env:LOCALAPPDATA\\EarnWatchAgent"; New-Item -ItemType Directory -Force $d | Out-Null\n'
@@ -457,7 +492,7 @@ _WIN_STOP = ("Get-CimInstance Win32_Process -Filter \"Name='powershell.exe'\" | 
 def windows_update() -> str:
     """Block für PowerShell: bringt einen schon eingerichteten Windows-Agenten auf den neuesten Stand.
     Adresse und Schlüssel werden aus dem vorhandenen Agenten übernommen – EarnWatch kennt den Schlüssel nicht im Klartext."""
-    script = _TPL.read_text(encoding="utf-8")
+    script = _script(_TPL)
     return (   # „& { … }“: ein einziger Befehl – sonst liefen beim Einfügen nach „return“ die nächsten Zeilen trotzdem
         '& {\n$d = "$env:LOCALAPPDATA\\EarnWatchAgent"; $f = "$d\\agent.ps1"\n'
         "if (-not (Test-Path $f)) { Write-Host 'Kein EarnWatch-Agent auf diesem Rechner gefunden.' -ForegroundColor Red; return }\n"
@@ -494,7 +529,7 @@ _LINUX_UNIT = (
 def _linux_files(done: str) -> str:
     """Programm und systemd-Dienst anlegen und (neu) starten – bei Einrichtung und Update gleich."""
     return (
-        "sudo tee /opt/earnwatch-agent/agent.py >/dev/null <<'EWAGENT'\n" + _TPL_LINUX.read_text(encoding="utf-8").rstrip("\n") + "\nEWAGENT\n"
+        "sudo tee /opt/earnwatch-agent/agent.py >/dev/null <<'EWAGENT'\n" + _script(_TPL_LINUX).rstrip("\n") + "\nEWAGENT\n"
         "printf '" + _LINUX_UNIT.replace("%", "%%") + "' | sudo tee /etc/systemd/system/earnwatch-agent.service >/dev/null\n"
         "sudo systemctl daemon-reload && sudo systemctl enable earnwatch-agent && sudo systemctl restart earnwatch-agent && "
         f"echo '{done}'\n"
@@ -559,7 +594,7 @@ def detail(aid: str) -> dict | None:
     fresh = lv and time.time() - lv.get("t", 0) < 10
     running = (lv.get("apps") or {}) if fresh else {}
     apps = []
-    for k, (pf, name) in APPS.items():
+    for k, (pf, name, _) in APPS.items():
         v = running.get(k)
         apps.append({"k": k, "pf": pf, "name": name, "running": bool(v),
                      "cpu": v["cpu"] if v else None, "mem": v["mem"] if v else None, "io": v["io"] if v else None,
@@ -569,6 +604,7 @@ def detail(aid: str) -> dict | None:
     for a in apps:
         a["bar"] = None if a["cpu"] is None else round(100 * a["cpu"] / top)
     o["apps"] = apps
+    o["known"] = [name for _, name, _ in APPS.values()]
     o["wlabel"] = watt_label(o["wmode"], o["wparts"])
     return o
 

@@ -77,6 +77,26 @@ def shows(cpu, gpu=None, label="gemessen · HWiNFO"):
     return lambda d: d["online"] and (d["wlabel"], d["wcpu"], d["wgpu"]) == (label, cpu, gpu)
 
 
+def running(aid, want, secs=40):
+    """Genau diese Apps müssen erkannt werden – nicht mehr und nicht weniger."""
+    end, got = time.time() + secs, set()
+    while time.time() < end:
+        got = {a["k"] for a in pc(aid)["apps"] if a["running"]}
+        if got == want:
+            print(f"ok    {len(got)} Apps erkannt", flush=True)
+            return
+        time.sleep(1)
+    raise SystemExit(f"FEHLER Apps: fehlen {sorted(want - got)}, zu viel {sorted(got - want)}")
+
+
+# Programmname -> App; None = darf nicht erkannt werden (heißt nur ähnlich)
+PROGRAMS = {"Honeygain": "honeygain", "Traffmonetizer": "traffmonetizer", "Repocket": "repocket", "psclient": "packetstream",
+            "ProxyLite.Windows": "proxylite", "proxybase-cli": "proxybasexyz", "storagenode": "storj", "myst": "mysterium",
+            "Salad": "salad", "unMineable": "unmineable", "Kryptex": "kryptex", "xmrig": "xmrig", "SRBMiner-MULTI": "srbminer",
+            "Theta Edge Node": "theta", "hostd": "sia", "uprock": "uprock", "yagna": "golem", "fluxd": "flux",
+            "flux": None, "SentinelAgent": None, "arduino-cli": None, "mystery": None, "vmware-hostd": None}
+
+
 # ---------------------------------------------------------------- Windows
 def powershell(code, check=True):
     f = TMP / "block.ps1"
@@ -168,6 +188,16 @@ def windows(old_template):
                       "$b = Get-Process -Id $p.ProcessId; '{0:N0} ms Rechenzeit in 30 s, {1:N0} MB Arbeitsspeicher' -f ($b.TotalProcessorTime.TotalMilliseconds - $a), ($b.WorkingSet64 / 1MB)")
     print("info  Agent braucht", cost, flush=True)
 
+    # Alle Apps gleichzeitig, dazu Programme, die nur ähnlich heißen
+    fakes = []
+    for name in PROGRAMS:
+        shutil.copy(Path(os.environ["SystemRoot"]) / "System32" / "PING.EXE", TMP / f"{name}.exe")
+        fakes.append(subprocess.Popen([str(TMP / f"{name}.exe"), "-n", "900", "127.0.0.1"], stdout=subprocess.DEVNULL))
+    running(aid, {k for k in PROGRAMS.values() if k})
+    for f in fakes:
+        f.kill()
+    running(aid, set())
+
     # Windows Defender: hat frühere Fassungen fälschlich als Schadsoftware gemeldet
     for name, code in (("install.ps1", agents.windows_install(BASE, aid, key)), ("update.ps1", agents.windows_update())):
         (folder / name).write_text(code, encoding="utf-8-sig")
@@ -206,7 +236,7 @@ def linux():
     bash("""sudo mkdir -p /opt/rapl/intel-rapl:0 /opt/rapl/intel-rapl:0:0 && echo package-0 | sudo tee /opt/rapl/intel-rapl:0/name >/dev/null
       echo core | sudo tee /opt/rapl/intel-rapl:0:0/name >/dev/null; echo 1 | sudo tee /opt/rapl/intel-rapl:0/energy_uj >/dev/null
       sudo chmod 400 /opt/rapl/intel-rapl:0/energy_uj && sudo mount --bind /opt/rapl /sys/class/powercap
-      sudo sed -i 's/ver=2)/ver=1)/' /opt/earnwatch-agent/agent.py && sudo systemctl restart earnwatch-agent""")
+      sudo sed -i 's/ver=[0-9]*)/ver=1)/' /opt/earnwatch-agent/agent.py && sudo systemctl restart earnwatch-agent""")
     counter = subprocess.Popen(["sudo", "python3", "-c", "import time\nt=time.monotonic()\nwhile True:\n"
                                 " open('/opt/rapl/intel-rapl:0/energy_uj','r+').write(str(int(1e6+(time.monotonic()-t)*12.5e6))); time.sleep(.02)"])
     wait(aid, "älterer Stand", lambda d: d["online"] and d["outdated"])
@@ -219,6 +249,19 @@ def linux():
         raise SystemExit(f"FEHLER Rechte: {rights}")
     print("ok    läuft ohne Root-Rechte, nur der Agent darf den Zähler lesen", flush=True)
     counter.kill()
+    # Apps und Programme, die nur ähnlich heißen; Duino-Coin läuft als Python-Skript
+    fakes = []
+    for name in PROGRAMS:
+        shutil.copy(shutil.which("tail"), TMP / name)
+        fakes.append(subprocess.Popen([str(TMP / name), "-f", "/dev/null"]))
+    (TMP / "PC_Miner.py").write_text("import time; time.sleep(900)")
+    (TMP / "honeygain.log").write_text("")
+    fakes += [subprocess.Popen(["python3", str(TMP / "PC_Miner.py")]), subprocess.Popen(["tail", "-f", str(TMP / "honeygain.log")], stderr=subprocess.DEVNULL)]
+    running(aid, {k for k in PROGRAMS.values() if k} | {"duinocoin"})
+    for f in fakes:
+        f.kill()
+        f.wait()
+    running(aid, set())
     bash(agents.LINUX_UNINSTALL + "; sudo umount /sys/class/powercap")
 
 

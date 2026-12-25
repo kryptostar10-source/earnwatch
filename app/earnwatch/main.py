@@ -1329,7 +1329,7 @@ async def settings_page(request: Request):
         "eur_rate_ts": int(db.get_setting("eur_rate_ts", "0") or 0),
         "pcs": agents.all_agents(),
         "agent_updates": [(titel, block()) for titel, arten, block in (
-            ("Windows", ("windows",), agents.windows_update), ("Linux", ("linux",), agents.linux_update))
+            ("Windows", ("windows",), agents.windows_update), ("Linux und Raspberry Pi", ("linux", "pi"), agents.linux_update))
             if any(a.get("os", "windows") in arten for a in agents.all_agents())],
         "pcs_old": {o["id"] for o in agents.overview() if o["outdated"]},
         "wallinfo": walls.WALLS[current_wall()[0]],
