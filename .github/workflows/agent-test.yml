@@ -1,41 +1,52 @@
-# Prüft den Windows-Agenten auf einem echten Windows (vorläufig: nur nachsehen, wie die Energiezähler heißen)
+# Prüft die Mess-Programme für die Rechner-Überwachung auf echtem Windows und Linux (tests/agent_test.py).
 name: Agent-Test
 on:
   push:
-    branches: [strom-messung]
+    branches: [main, strom-messung]
+    paths: ["app/earnwatch/agents.py", "app/earnwatch/agent_tpl/**", "tests/**", ".github/workflows/agent-test.yml"]
+  pull_request:
+    paths: ["app/earnwatch/agents.py", "app/earnwatch/agent_tpl/**", "tests/**", ".github/workflows/agent-test.yml"]
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 jobs:
-  zaehler:
+  agent:
+    name: Agent auf ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, windows-2022, windows-11-arm]
+        os: [windows-2025, windows-11-arm, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
-      - name: Energiezähler ansehen
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python-Pakete
+        run: python3 -m pip install --quiet --user --break-system-packages --require-hashes --only-binary :all: -r app/requirements.txt
+      # Der letzte Stand ohne Versionsnummer: So sehen die Agenten aus, die schon auf den Rechnern laufen
+      - name: Alten Agenten holen
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          git fetch -q --depth 1 origin b5db14c9a5e74c0070f0622b28bc82ef47dba766
+          git show FETCH_HEAD:app/earnwatch/agent_tpl/windows.ps1 > "$RUNNER_TEMP/alt.ps1"
+      - name: Echtzeitschutz einschalten
+        if: runner.os == 'Windows'
         shell: powershell
         run: |
-          $PSVersionTable.PSVersion.ToString()
-          foreach ($n in 'Win32_PerfRawData_PowerMeterCounter_EnergyMeter','Win32_PerfFormattedData_PowerMeterCounter_EnergyMeter','Win32_PerfRawData_PowerMeterCounter_PowerMeter') {
-            Write-Host "=== $n"
-            $w = New-Object Management.ManagementClass $n
-            $w.Options.UseAmendedQualifiers = $true
-            foreach ($q in $w.Qualifiers) { Write-Host "  [Q] $($q.Name) = $($q.Value)" }
-            foreach ($p in $w.Properties) { Write-Host ("  " + $p.Name + " " + $p.Type + " :: " + (($p.Qualifiers | Where-Object { $_.Name -in 'Description','CounterType','DisplayName' } | ForEach-Object { $_.Name + '=' + $_.Value }) -join ' | ')) }
-          }
-          Write-Host '=== Hilfetexte'
-          foreach ($c in 'Energy Meter','Power Meter') {
-            $cat = New-Object Diagnostics.PerformanceCounterCategory $c
-            Write-Host "$c :: $($cat.CategoryHelp)"
-          }
-          foreach ($c in @('Energy Meter','Power'),@('Energy Meter','Energy'),@('Energy Meter','Time'),@('Power Meter','Power'),@('Power Meter','Power Budget')) {
-            try { $x = New-Object Diagnostics.PerformanceCounter; $x.CategoryName = $c[0]; $x.CounterName = $c[1]; $x.InstanceName = 'x'; Write-Host ($c -join ' / ') ' :: ' $x.CounterHelp } catch { Write-Host ($c -join ' / ') ' FEHLER ' $_.Exception.Message }
-          }
-          Write-Host '=== Dateien'
-          Get-ChildItem C:\Windows\System32 -Filter '*powermeter*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
-          Get-ChildItem C:\Windows\System32\drivers -Filter '*emi*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName + ' ' + $_.VersionInfo.FileDescription }
-          Get-ChildItem C:\Windows\INF -Filter '*emi*.inf' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
-          $raw = Get-CimInstance -Query 'SELECT Name, Power, Power_Base, Energy, Time FROM Win32_PerfRawData_PowerMeterCounter_EnergyMeter' -ErrorAction SilentlyContinue -ErrorVariable e
-          Write-Host "Roh-Abfrage: Fehler=$($e.Count) Anzahl=$(@($raw).Count)"
-          if ($e) { Write-Host $e[0] }
+          Set-MpPreference -DisableRealtimeMonitoring $false -MAPSReporting Advanced -SubmitSamplesConsent NeverSend
+          Get-MpPreference | Select-Object ExclusionPath, ExclusionProcess | Format-List
+          foreach ($x in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $x -ErrorAction SilentlyContinue }
+          (Get-MpComputerStatus).RealTimeProtectionEnabled
+      - name: Agent testen (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: python tests/agent_test.py "$RUNNER_TEMP/alt.ps1"
+      - name: Agent testen (Linux)
+        if: runner.os == 'Linux'
+        run: python3 tests/agent_test.py

@@ -1280,11 +1280,10 @@ a.sp-name:hover b{text-decoration:underline}
 .pcapps .apptable{display:flex;flex-direction:column}
 .approw{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1.4fr) minmax(0,.9fr) minmax(0,.9fr);gap:14px;align-items:center;padding:10px 4px;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
 .approw.head{border-top:0;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;padding-top:0}
-.approw.off{opacity:.45}
 .appname{display:flex;align-items:center;gap:10px;min-width:0}
 .appname span{display:flex;flex-direction:column;min-width:0}
 .appname small{font-size:11.5px;color:var(--muted)}
-.approw:not(.off) .appname small{color:var(--ok)}
+.approw .appname small{color:var(--ok)}
 .appic{width:28px;height:28px;border-radius:8px;flex:none;object-fit:contain;background:#fff}
 svg.appic{background:none}
 svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
@@ -1324,7 +1323,7 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .hidstats dt{font-size:11px;opacity:.6}
 .hidstats dd{margin:3px 0 0;font-weight:650;font-size:14px}
 .pcbar.watt i{background:linear-gradient(90deg,#f59e0b,#ef4444)}
-.pcpower{margin-top:16px}
+.pcpower,.pcapps{margin-top:16px}
 .pwgrid{display:grid;grid-template-columns:1.4fr 1fr;gap:20px;align-items:start}
 @media (max-width:860px){.pwgrid{grid-template-columns:1fr}}
 .pwchart{display:grid;gap:6px}
@@ -1342,6 +1341,15 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .pwfacts .pwnet{grid-column:span 1}
 .pwfacts .pwnet.good dd{color:#16a34a}
 .pwfacts .pwnet.bad dd{color:#dc2626}
+.pwparts{display:flex;flex-wrap:wrap;gap:4px 10px;margin:-2px 0 14px;font-size:13.5px;color:var(--soft)}
+.pwparts b{color:var(--text);font-variant-numeric:tabular-nums}
+.pwhow{margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--glass-2)}
+.pwhow summary{cursor:pointer;font-weight:600;font-size:14px}
+.pwhow p{margin:10px 0}
+.pwhow p:last-child,.pwhow .howto{margin-bottom:0}
+.pcupd{margin-bottom:18px}
+.pcupd h2{margin:0 0 8px;font-size:18px}
+.pcupd p{margin:0 0 14px}
 .pwset{margin-top:14px}
 .pwset summary{cursor:pointer;font-size:13px;opacity:.8}
 .pwform{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-top:10px}
