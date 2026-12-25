@@ -35,5 +35,5 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-desktop.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-iphone.jpg
 releaseNotes: >-
-  Computers: the agent now recognises 41 earn apps instead of 10 (Traffmonetizer, Repocket, Storj, Salad,
+  Computers: the agent now recognises 42 earn apps instead of 10 (Traffmonetizer, Repocket, Storj, Salad,
   Kryptex and more). Update the agent once: the computer's page shows the command.
