@@ -1348,6 +1348,8 @@ svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
 .pwhow p{margin:10px 0}
 .pwhow p:last-child,.pwhow .howto{margin-bottom:0}
 .noapps{margin:0;font-size:14px}
+.knownapps{margin-top:12px}
+.knownapps summary{cursor:pointer;font-size:13px}
 .pcupd{margin-bottom:18px}
 .pcupd h2{margin:0 0 8px;font-size:18px}
 .pcupd p{margin:0 0 14px}

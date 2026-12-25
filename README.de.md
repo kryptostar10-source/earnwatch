@@ -377,7 +377,8 @@ Clore.ai die vermieteten GPUs. Läuft nichts, verschwinden sie nach zwei Stunden
 
 Danach meldet der Rechner jede Sekunde CPU, RAM, Download/Upload, Strom und die laufenden Verdienst-Apps.
 Jeder Rechner hat einen eigenen Schlüssel, jede Meldung ist unterschrieben. Gibt es ein neues Mess-Programm, zeigt die
-Seite des Rechners den Befehl zum Aktualisieren an.
+Seite des Rechners den Befehl zum Aktualisieren an. Welche Apps erkannt werden, steht unten auf derselben Seite;
+Browser-Erweiterungen, Handy-Apps und eigene Geräte (z. B. Helium) haben auf dem PC kein Programm und fehlen dort.
 
 **Rechner in einem anderen Netz?** Er muss EarnWatch nur *erreichen*. Tailscale auf dem Rechner und dem Server
 installieren und beim Hinzufügen im Feld „Adresse“ die Tailscale-Adresse des Servers eintragen (z. B. `http://100.x.y.z:8080`).

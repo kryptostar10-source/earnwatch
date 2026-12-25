@@ -8,6 +8,7 @@ import hmac
 import json
 import os
 import platform
+import re
 import secrets
 import socket
 import ssl
@@ -18,9 +19,9 @@ import urllib.parse
 import urllib.request
 
 CONF = os.environ.get("EW_AGENT_CONF", "/etc/earnwatch-agent.conf")
-APPS = {"honeygain": "honeygain", "jumptask": "jumptask", "earnapp": "earnapp", "pawns": "pawns",
-        "bitping": "bitping", "earnfm": "earnfm", "earn.fm": "earnfm", "wipter": "wipter",
-        "bytelixir": "bytelixir", "grass": "grass", "idlepay": "idlepay"}
+APPS = __APPS__   # Schlüssel -> Programmnamen
+APP_RE = re.compile("|".join(f"(?P<{k}>{v})" for k, v in APPS.items()))
+RUNNERS = re.compile(r"^(python|node|java|dotnet|bun|deno)[\d.]*$")   # hier steckt der Name im ersten Argument (z. B. PC_Miner.py)
 SKIP_NET = ("lo", "veth", "docker", "br-", "virbr", "tailscale", "zt", "wg", "tun", "cni", "flannel", "kube")
 TICK = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 PAGE = os.sysconf("SC_PAGE_SIZE") if hasattr(os, "sysconf") else 4096
@@ -117,10 +118,15 @@ class Apps:
             if not pid.isdigit():
                 continue
             comm = read(f"/proc/{pid}/comm").strip().lower()
-            key = next((v for k, v in APPS.items() if k in comm), None)
-            if not key:
-                arg0 = read(f"/proc/{pid}/cmdline").split("\x00", 1)[0].rsplit("/", 1)[-1].lower()
-                key = next((v for k, v in APPS.items() if k in arg0), None)
+            m = APP_RE.search(comm)
+            if not m:
+                args = read(f"/proc/{pid}/cmdline").lower().split("\x00")
+                name = args[0].rsplit("/", 1)[-1]
+                if RUNNERS.match(name):
+                    name = next((a for a in args[1:] if a and not a.startswith("-")), "").rsplit("/", 1)[-1]
+                    name = re.sub(r"\.(py|js|mjs|jar|dll)$", "", name)
+                m = APP_RE.search(name)
+            key = m.lastgroup if m else None
             if not key:
                 continue
             st = read(f"/proc/{pid}/stat").rsplit(")", 1)[-1].split()
@@ -139,7 +145,7 @@ class Apps:
         self.prev, self.t = cur, now
         for a in out.values():
             a["cpu"] = round(min(a["cpu"], 100.0), 2)
-        return list(out.values())[:15]
+        return list(out.values())[:40]
 
 
 class Rapl:
@@ -216,7 +222,7 @@ def main():
         if w is not None and 0 < w < 1000:
             d["watt"], d["wsrc"] = w, "cpu"
         if n % 60 == 0:
-            d.update({k: v for k, v in info.items() if k != "pi"}, uptime=uptime(), ver=2)   # ver: AGENT_VER in agents.py
+            d.update({k: v for k, v in info.items() if k != "pi"}, uptime=uptime(), ver=__VER__)
             if info["pi"]:
                 d["wdef"] = [2.7, 6.4]       # typischer Verbrauch Raspberry Pi 4/5 (Leerlauf, Volllast)
         body = json.dumps(d, separators=(",", ":")).encode()
