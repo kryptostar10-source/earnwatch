@@ -17,23 +17,25 @@ jobs:
         shell: powershell
         run: |
           $PSVersionTable.PSVersion.ToString()
-          (Get-CimInstance Win32_OperatingSystem).Caption
-          Write-Host '--- Klassen'
-          Get-CimClass -ClassName 'Win32_Perf*Meter*' | ForEach-Object { $_.CimClassName }
-          foreach ($n in 'Win32_PerfFormattedData_Counters_EnergyMeter','Win32_PerfFormattedData_Counters_PowerMeter','Win32_PerfFormattedData_PowerMeterCounter_EnergyMeter','Win32_PerfFormattedData_PowerMeterCounter_PowerMeter') {
-            $c = Get-CimClass -ClassName $n -ErrorAction SilentlyContinue
-            Write-Host "$n : $([bool]$c)"
+          foreach ($n in 'Win32_PerfRawData_PowerMeterCounter_EnergyMeter','Win32_PerfFormattedData_PowerMeterCounter_EnergyMeter','Win32_PerfRawData_PowerMeterCounter_PowerMeter') {
+            Write-Host "=== $n"
+            $w = New-Object Management.ManagementClass $n
+            $w.Options.UseAmendedQualifiers = $true
+            foreach ($q in $w.Qualifiers) { Write-Host "  [Q] $($q.Name) = $($q.Value)" }
+            foreach ($p in $w.Properties) { Write-Host ("  " + $p.Name + " " + $p.Type + " :: " + (($p.Qualifiers | Where-Object { $_.Name -in 'Description','CounterType','DisplayName' } | ForEach-Object { $_.Name + '=' + $_.Value }) -join ' | ')) }
           }
-          Write-Host '--- Eigenschaften'
-          foreach ($c in (Get-CimClass -ClassName 'Win32_PerfRawData*EnergyMeter')) {
-            foreach ($p in $c.CimClassProperties) { if ($p.Name -in 'Power','Energy','Time') { Write-Host ($c.CimClassName + ' ' + $p.Name + ' ' + $p.CimType + ' ' + (($p.Qualifiers | ForEach-Object { $_.Name + '=' + $_.Value }) -join '; ')) } }
+          Write-Host '=== Hilfetexte'
+          foreach ($c in 'Energy Meter','Power Meter') {
+            $cat = New-Object Diagnostics.PerformanceCounterCategory $c
+            Write-Host "$c :: $($cat.CategoryHelp)"
           }
-          Write-Host '--- Werte'
-          foreach ($c in (Get-CimClass -ClassName 'Win32_PerfFormattedData*Meter*')) { Write-Host $c.CimClassName; Get-CimInstance $c.CimClassName | Select-Object Name, Power, Energy, Time | Format-Table | Out-String | Write-Host }
-          Write-Host '--- Get-Counter'
-          Get-Counter -ListSet '*Energy*','*Power*' -ErrorAction SilentlyContinue | ForEach-Object { $_.CounterSetName; $_.Description; $_.Paths; $_.PathsWithInstances }
-          Write-Host '--- HWiNFO-Register'
-          Test-Path 'HKCU:\Software\HWiNFO64'
-          Write-Host '--- Defender'
-          Get-ChildItem "$env:ProgramFiles\Windows Defender\MpCmdRun.exe","$env:ProgramData\Microsoft\Windows Defender\Platform\*\MpCmdRun.exe" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
-          Get-MpComputerStatus -ErrorAction SilentlyContinue | Select-Object AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureLastUpdated | Format-List | Out-String | Write-Host
+          foreach ($c in @('Energy Meter','Power'),@('Energy Meter','Energy'),@('Energy Meter','Time'),@('Power Meter','Power'),@('Power Meter','Power Budget')) {
+            try { $x = New-Object Diagnostics.PerformanceCounter; $x.CategoryName = $c[0]; $x.CounterName = $c[1]; $x.InstanceName = 'x'; Write-Host ($c -join ' / ') ' :: ' $x.CounterHelp } catch { Write-Host ($c -join ' / ') ' FEHLER ' $_.Exception.Message }
+          }
+          Write-Host '=== Dateien'
+          Get-ChildItem C:\Windows\System32 -Filter '*powermeter*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+          Get-ChildItem C:\Windows\System32\drivers -Filter '*emi*' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName + ' ' + $_.VersionInfo.FileDescription }
+          Get-ChildItem C:\Windows\INF -Filter '*emi*.inf' -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+          $raw = Get-CimInstance -Query 'SELECT Name, Power, Power_Base, Energy, Time FROM Win32_PerfRawData_PowerMeterCounter_EnergyMeter' -ErrorAction SilentlyContinue -ErrorVariable e
+          Write-Host "Roh-Abfrage: Fehler=$($e.Count) Anzahl=$(@($raw).Count)"
+          if ($e) { Write-Host $e[0] }
