@@ -196,7 +196,7 @@ function Get-HwGadget {
         $found = foreach ($name in $key.GetValueNames()) {
           if ($name -notmatch '^Label(\d+)$') { continue }
           $i = $Matches[1]
-          if ([string]$key.GetValue("Value$i") -notmatch '\sW\s*$') { continue }
+          if ([string]$key.GetValue("Value$i") -notmatch '[\d\s]W\s*$') { continue }
           $k = Get-HwKind ([string]$key.GetValue("Sensor$i")) ([string]$key.GetValue($name))
           if ($k) { $k.at = $i; $k }
         }
