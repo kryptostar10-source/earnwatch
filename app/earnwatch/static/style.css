@@ -1287,8 +1287,8 @@ a.sp-name:hover b{text-decoration:underline}
 .appic{width:28px;height:28px;border-radius:8px;flex:none;object-fit:contain;background:#fff}
 svg.appic{background:none}
 svg.appic text{fill:#fff;font:700 10.5px var(--sans)}
-.appcpu{display:grid;grid-template-columns:1fr 54px;gap:10px;align-items:center}
-.appcpu b{text-align:right}
+.appcpu{display:grid;grid-template-columns:1fr 64px;gap:10px;align-items:center}
+.appcpu b{text-align:right;white-space:nowrap}
 @media (max-width:900px){.pcstats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:600px){.approw{grid-template-columns:1fr 1fr;row-gap:6px}.approw.head{display:none}}
 .diagcard summary{cursor:pointer;list-style:none;display:flex;gap:8px;align-items:baseline}
