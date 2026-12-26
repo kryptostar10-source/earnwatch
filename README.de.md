@@ -494,8 +494,12 @@ EarnWatch lässt sich wie eine App auf den Home-Bildschirm legen:
 
 1. Seite in **Safari** öffnen.
 2. Teilen-Knopf → **„Zum Home-Bildschirm“**.
-3. Beim Login **„Auf diesem Gerät angemeldet bleiben“** anhaken. Dann bleibst du angemeldet, solange du
-   EarnWatch mindestens alle 30 Tage öffnest.
+3. Beim Login den Haken **„Auf diesem Gerät angemeldet bleiben“** lassen. Dann bleibst du angemeldet, solange du
+   EarnWatch mindestens alle 90 Tage öffnest.
+
+Handy, Mac und Windows-PC können gleichzeitig angemeldet sein. Unter **Einstellungen → Angemeldete Geräte** siehst du alle und
+meldest einzelne ab. Ein neues Passwort meldet alle Geräte ab. Öffne EarnWatch auf einem Gerät immer über dieselbe Adresse:
+Für jede Adresse (IP, Tailscale-Name) merkt sich der Browser eine eigene Anmeldung.
 
 **Face ID statt Passwort:** Einstellungen → **Face ID / Passkey** → Passwort eingeben → „Passkey hinzufügen“.
 Danach auf der Login-Seite „Mit Face ID anmelden“. Das geht nur über die **Tailscale-Adresse** (…ts.net),
@@ -721,7 +725,7 @@ earnwatch/
 ├── umbrel-app-store.yml  # Umbrel Community App Store
 ├── kryptostar-earnwatch/ # die Umbrel-App (Beschreibung + Compose)
 ├── docs/screenshots/     # Bilder dieser Anleitung
-├── tests/                # prüft die Mess-Programme auf echtem Windows und Linux (läuft bei GitHub)
+├── tests/                # prüft die Mess-Programme auf echtem Windows und Linux und die Anmeldung (läuft bei GitHub)
 └── app/earnwatch/        # Python-App (Starlette)
     ├── main.py           # Seiten, Login, Sicherheit, Zeitplan
     ├── collectors.py, services.py   # Abruf der Plattformen

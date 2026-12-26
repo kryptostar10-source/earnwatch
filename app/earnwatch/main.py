@@ -203,20 +203,29 @@ def current_user(request: Request):
     if not user or request.session.get("ver") != user["session_ver"]:
         request.session.clear()
         return None
-    # Gleitendes Ablaufen: wer die Seite benutzt, bleibt angemeldet. Abgemeldet wird nach
-    # Inaktivität (12 h bzw. 30 Tage mit „Angemeldet bleiben“) und spätestens nach 7 / 90 Tagen.
+    # Jedes Gerät ist einzeln angemeldet. Wer EarnWatch benutzt, bleibt angemeldet; abgemeldet wird erst nach langer Pause
+    # (90 Tage mit „Angemeldet bleiben“, sonst 12 h und spätestens nach 7 Tagen). Es zählt die Datenbank, nicht das Cookie.
+    ses = db.get_session(request.session.get("sid", ""), user)
     now = time.time()
-    long_ = request.session.get("long")
-    idle = config.REMEMBER_DAYS * 86400 if long_ else config.SESSION_HOURS * 3600
-    absolute = (90 if long_ else 7) * 86400
-    since = request.session.get("since", 0)
-    seen = request.session.get("seen", since)
-    if now - seen > idle or now - since > absolute:
+    idle = config.REMEMBER_DAYS * 86400 if ses and ses["long"] else config.SESSION_HOURS * 3600
+    if not ses or now - ses["seen"] > idle or (not ses["long"] and now - ses["created"] > 7 * 86400):
         request.session.clear()
         return None
-    if now - seen > 60:
-        request.session["seen"] = int(now)
+    if now - ses["seen"] > 60:
+        db.touch_session(ses["id"])
+    if now - request.session.get("seen", 0) > 60:
+        request.session["seen"] = int(now)   # erneuert auch das Cookie im Browser
     return user
+
+
+def sign_in(request: Request, user, long_: bool) -> None:
+    """Meldet dieses Gerät an – andere Geräte bleiben angemeldet. Immer neue Session (gegen Session-Fixation)."""
+    old = request.session.get("sid")
+    if old:
+        db.end_session(user["id"], token=old)
+    request.session.clear()
+    request.session.update({"uid": user["id"], "ver": user["session_ver"],
+                            "sid": db.add_session(user, notify.short_agent(request.headers.get("user-agent", "")), long_)})
 
 
 def current_wall(user: bool = True) -> tuple[str, dict | None]:
@@ -675,8 +684,7 @@ async def login(request: Request):
                                         "pre_ts": int(time.time()), "pre_long": form.get("remember") == "1"})
                 return redirect("/login/2fa")
             auth.throttle.success(ip)
-            request.session.update({"uid": user["id"], "ver": user["session_ver"], "since": int(time.time()),
-                                    "long": form.get("remember") == "1"})
+            sign_in(request, user, form.get("remember") == "1")
             log.info("Login '%s' von %s", user["username"], ip)
             notify.send("login", "🔐 Neue Anmeldung bei EarnWatch",
                         f"Benutzer {user['username']} · {notify.short_agent(request.headers.get('user-agent', ''))} · IP {ip}",
@@ -736,10 +744,7 @@ async def login_2fa(request: Request):
         if _check_second_factor(user, form.get("code", "")):
             auth.throttle.success(ip)
             auth.throttle.success(f"user2fa:{user['id']}")
-            long_ = bool(request.session.get("pre_long"))
-            request.session.clear()
-            request.session.update({"uid": user["id"], "ver": user["session_ver"], "since": int(time.time()),
-                                    "long": long_})
+            sign_in(request, user, bool(request.session.get("pre_long")))
             log.info("Login '%s' (2FA) von %s", user["username"], ip)
             notify.send("login", "🔐 Neue Anmeldung bei EarnWatch",
                         f"Benutzer {user['username']} (mit 2FA) · {notify.short_agent(request.headers.get('user-agent', ''))} · IP {ip}",
@@ -777,6 +782,7 @@ async def twofa_setup(request: Request):
                 db.enable_totp(user["id"], secret, counter, [totp.hash_recovery(c) for c in codes])
                 fresh = db.get_user(user["id"])
                 request.session["ver"] = fresh["session_ver"]  # diese Sitzung bleibt, alle anderen fliegen raus
+                db.keep_session(request.session.get("sid"), user["id"])
                 auth.throttle.success(f"setup2fa:{user['id']}")
                 log.info("2FA aktiviert für '%s'", user["username"])
                 notify.send("security", "🛡️ 2FA eingeschaltet", f"Für {user['username']} ist die Zwei-Faktor-Anmeldung jetzt aktiv.", tags=["shield"])
@@ -808,6 +814,7 @@ async def twofa_manage(request: Request):
     if action == "disable":
         db.disable_totp(user["id"])
         request.session["ver"] = db.get_user(user["id"])["session_ver"]
+        db.keep_session(request.session.get("sid"), user["id"])
         log.warning("2FA deaktiviert für '%s'", user["username"])
         notify.send("security", "⚠️ 2FA ausgeschaltet", f"Für {user['username']} wurde die Zwei-Faktor-Anmeldung ausgeschaltet. Warst du das nicht? Sofort Passwort ändern!", priority=5, tags=["warning"])
         flash(request, "Zwei-Faktor-Anmeldung ausgeschaltet.", "warn")
@@ -825,7 +832,7 @@ async def logout(request: Request):
         return forbidden()
     user = current_user(request)
     if user:
-        db.bump_session(user["id"])  # alle Sitzungs-Cookies sofort ungültig (auch gestohlene)
+        db.end_session(user["id"], token=request.session.get("sid"))  # nur dieses Gerät; auch eine Kopie seines Cookies ist wertlos
     request.session.clear()
     return redirect("/login")
 
@@ -1150,8 +1157,7 @@ async def passkey_api(request: Request):
             log.warning("Passkey-Login abgelehnt von %s: %s", ip, e)
             return _jerr("Passkey-Anmeldung fehlgeschlagen.", 401)
         auth.throttle.success(ip)
-        request.session.clear()
-        request.session.update({"uid": user["id"], "ver": user["session_ver"], "since": int(time.time()), "long": True})
+        sign_in(request, user, True)
         log.info("Login '%s' per Passkey von %s", user["username"], ip)
         notify.send("login", "🔐 Neue Anmeldung bei EarnWatch",
                     f"Benutzer {user['username']} (Passkey „{stored['name']}“) · {notify.short_agent(request.headers.get('user-agent', ''))} · IP {ip}",
@@ -1322,6 +1328,7 @@ async def settings_page(request: Request):
         "now": time.time(),
         "interval": db.get_setting("interval_min", str(config.INTERVAL_MIN_DEFAULT)),
         "passkeys": db.passkeys(user["id"]),
+        "devices": [{**dict(r), "this": r["token"] == db._hash(request.session.get("sid"))} for r in db.sessions(user)],
         "widget_ts": int(db.get_setting("widget_token_ts", "0") or 0) if db.get_setting("widget_token_hash", "") else 0,
         "currency": db.get_setting("currency", "USD"),
         "theme": db.get_setting("theme", "auto"),
@@ -1509,6 +1516,15 @@ async def settings_save(request: Request):
         if pf in PLATFORMS:
             db.delete_credentials(pf)
             flash(request, f"Zugangsdaten für {PLATFORMS[pf]['name']} gelöscht.")
+    elif what == "session_end":
+        sid = form.get("id", "")
+        if sid == "others":
+            db.end_session(user["id"], token=request.session.get("sid"), others=True)
+            flash(request, "Alle anderen Geräte sind abgemeldet.")
+        elif sid.isdecimal() and len(sid) < 12:
+            db.end_session(user["id"], sid=int(sid))
+            flash(request, "Gerät abgemeldet.")
+        return redirect("/settings#geraete")
     elif what == "passkey_delete":
         try:
             pk = int(form.get("id", "0"))

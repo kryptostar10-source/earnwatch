@@ -489,8 +489,12 @@ You can put EarnWatch on your home screen like an app:
 
 1. Open the page in **Safari**.
 2. Share button → **"Add to Home Screen"**.
-3. When logging in, tick **"Auf diesem Gerät angemeldet bleiben"** (stay signed in on this device). You then stay
-   signed in as long as you open EarnWatch at least every 30 days.
+3. When logging in, keep **"Auf diesem Gerät angemeldet bleiben"** (stay signed in on this device) ticked. You then stay
+   signed in as long as you open EarnWatch at least every 90 days.
+
+Phone, Mac and Windows PC can be signed in at the same time. **Settings → Angemeldete Geräte** lists them all and lets you sign
+out single devices. A new password signs out every device. Always use the same address on a device: browsers keep a separate
+login for each address (IP, Tailscale name).
 
 **Face ID instead of a password:** Settings → **Face ID / Passkey** → enter your password → "Passkey hinzufügen"
 (add passkey). After that use "Mit Face ID anmelden" (sign in with Face ID) on the login page. This only works via your
@@ -714,7 +718,7 @@ earnwatch/
 ├── umbrel-app-store.yml  # Umbrel community app store
 ├── kryptostar-earnwatch/ # the Umbrel app (manifest + compose)
 ├── docs/screenshots/     # images in this guide
-├── tests/                # checks the agents on real Windows and Linux (runs on GitHub)
+├── tests/                # checks the agents on real Windows and Linux, and the login (runs on GitHub)
 └── app/earnwatch/        # Python app (Starlette)
     ├── main.py           # pages, login, security, scheduler
     ├── collectors.py, services.py   # fetching the platforms
