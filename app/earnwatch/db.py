@@ -1,6 +1,8 @@
 """SQLite-Speicher: Benutzer, verschlüsselte Zugangsdaten, Kontostände."""
 from __future__ import annotations
 
+import hashlib
+import secrets
 import sqlite3
 import threading
 import time
@@ -60,6 +62,16 @@ CREATE TABLE IF NOT EXISTS passkeys (
     name TEXT NOT NULL,
     created INTEGER NOT NULL,
     last_used INTEGER
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    id INTEGER PRIMARY KEY,
+    token TEXT UNIQUE NOT NULL,
+    user_id INTEGER NOT NULL,
+    ver INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    long INTEGER NOT NULL,
+    created INTEGER NOT NULL,
+    seen INTEGER NOT NULL
 );
 """
 
@@ -190,9 +202,57 @@ def set_recovery(uid: int, hashes: list[str], expect_old: str | None = None) -> 
         return cur.rowcount == 1
 
 
-def bump_session(uid: int) -> None:
+# Jedes angemeldete Gerät hat eine eigene Zeile. Gespeichert wird nur der SHA-256 des Tokens: Mit einer Kopie der
+# Datenbank kann sich niemand anmelden. session_ver (Passwort geändert, 2FA umgestellt) beendet alle auf einmal.
+def _hash(token) -> str:
+    return hashlib.sha256(str(token).encode()).hexdigest()
+
+
+def add_session(user, name: str, long_: bool) -> str:
+    token, now = secrets.token_urlsafe(32), int(time.time())
     with conn() as c:
-        c.execute("UPDATE users SET session_ver=session_ver+1 WHERE id=?", (uid,))
+        c.execute("DELETE FROM sessions WHERE seen<? OR (user_id=? AND ver<>?)",
+                  (now - config.REMEMBER_DAYS * 86400, user["id"], user["session_ver"]))
+        c.execute("INSERT INTO sessions(token, user_id, ver, name, long, created, seen) VALUES (?,?,?,?,?,?,?)",
+                  (_hash(token), user["id"], user["session_ver"], name[:60], int(long_), now, now))
+    return token
+
+
+def get_session(token, user):
+    with conn() as c:
+        return c.execute("SELECT * FROM sessions WHERE token=? AND user_id=? AND ver=?",
+                         (_hash(token), user["id"], user["session_ver"])).fetchone()
+
+
+def touch_session(sid: int) -> None:
+    with conn() as c:
+        c.execute("UPDATE sessions SET seen=? WHERE id=?", (int(time.time()), sid))
+
+
+def keep_session(token, uid: int) -> None:
+    """Dieses Gerät bleibt angemeldet, obwohl session_ver gerade alle abgemeldet hat (2FA umgestellt)."""
+    with conn() as c:
+        c.execute("UPDATE sessions SET ver=(SELECT session_ver FROM users WHERE id=?) WHERE token=? AND user_id=?",
+                  (uid, _hash(token), uid))
+
+
+def sessions(user) -> list:
+    now = int(time.time())
+    with conn() as c:
+        return c.execute("SELECT * FROM sessions WHERE user_id=? AND ver=? AND seen>=? - (CASE long WHEN 1 THEN ? ELSE ? END) "
+                         "ORDER BY seen DESC", (user["id"], user["session_ver"], now, config.REMEMBER_DAYS * 86400,
+                                                config.SESSION_HOURS * 3600)).fetchall()
+
+
+def end_session(uid: int, token=None, sid: int | None = None, others: bool = False) -> None:
+    """Meldet ein Gerät ab (per Token oder Nummer) – oder alle außer dem mit diesem Token."""
+    with conn() as c:
+        if others:
+            c.execute("DELETE FROM sessions WHERE user_id=? AND token<>?", (uid, _hash(token)))
+        elif sid is not None:
+            c.execute("DELETE FROM sessions WHERE user_id=? AND id=?", (uid, sid))
+        else:
+            c.execute("DELETE FROM sessions WHERE user_id=? AND token=?", (uid, _hash(token)))
 
 
 # --- Zugangsdaten (immer verschlüsselt) -----------------------------------

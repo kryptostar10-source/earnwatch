@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.20.4"
+version: "1.20.5"
 port: 3925
 path: ""
 dependencies: []
@@ -35,5 +35,5 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-desktop.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-iphone.jpg
 releaseNotes: >-
-  Computers: the agent now recognises 42 earn apps instead of 10 (Traffmonetizer, Repocket, Storj, Salad,
-  Kryptex and more). Update the agent once: the computer's page shows the command.
+  Stay signed in on phone, Mac and Windows at the same time. Signing out only affects the current device,
+  and the settings list all signed-in devices. After this update you need to sign in once more on each device.

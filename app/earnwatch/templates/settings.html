@@ -118,6 +118,22 @@
   {% endif %}
 </section>
 
+<section class="card setcard" id="geraete">
+  <header><h2>Angemeldete Geräte</h2><span class="pill ok">{{ devices|length }}</span></header>
+  <p class="muted small">Alle bleiben gleichzeitig angemeldet. „Abmelden“ im Menü betrifft nur das Gerät, an dem du gerade sitzt.</p>
+  {% for d in devices %}
+  <form method="post" action="/settings/session_end" class="pkrow">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ d.id }}">
+    <span class="pkname"><b>{{ d.name }}</b><small>angemeldet seit {{ d.created|dtfmt }} · zuletzt {{ d.seen|ago }}</small></span>
+    {% if d.this %}<span class="pill ok">dieses Gerät</span>{% else %}<button class="btn danger sm">Abmelden</button>{% endif %}
+  </form>
+  {% endfor %}
+  {% if devices|length > 1 %}<form method="post" action="/settings/session_end">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="others">
+    <button class="btn sm">Alle anderen Geräte abmelden</button>
+  </form>{% endif %}
+</section>
+
 <section class="card setcard" id="passkeys">
   <header>
     <h2>Face ID / Passkey</h2>
