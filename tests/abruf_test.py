@@ -188,9 +188,13 @@ def live():
 
     def sol(pf):
         mint = PLATFORMS[pf]["collect"].__closure__[0].cell_contents.args[0]
-        for sig in wallets._rpc(wallets._SOLANA, "Solana", "getSignaturesForAddress", [mint, {"limit": 8}]):   # Besitzer aus den letzten Überweisungen
-            time.sleep(1)
-            tx = wallets._rpc(wallets._SOLANA, "Solana", "getTransaction", [sig["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0}])
+        for sig in wallets._rpc(wallets._SOLANA, "Solana", "getSignaturesForAddress", [mint, {"limit": 20}]):   # Besitzer aus den letzten Überweisungen
+            time.sleep(1.5)
+            try:
+                tx = wallets._rpc(wallets._SOLANA, "Solana", "getTransaction", [sig["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0}])
+            except fetch.CollectError as e:
+                print("   ", sig["signature"][:12], e)
+                continue
             for b in ((tx or {}).get("meta") or {}).get("postTokenBalances") or []:
                 if b["mint"] == mint and (b["uiTokenAmount"]["uiAmount"] or 0) > 0:
                     return is_amount(pf, b["owner"])
@@ -221,10 +225,31 @@ def live():
         check("Flux: Stand", isinstance(got, float), f"→ {got} (Pfand {n['amount']})")
 
     def urnetwork():
-        for path in ("/sn/artifacts", "/sn/evidence/history", "/sn/epoch"):
-            st, raw, _ = fetch._request(fetch._opener(), services._UR + path, error_body=True)
-            print("  ", path, st, raw[:1500])
         check("URnetwork: falsches Passwort", "Passwort falsch" in str(m := get("urnetwork", email="earnwatch-test@example.invalid", password="falsches-passwort-1")), f"→ {m}")
+        # Wallets mit Guthaben stehen in den öffentlichen Meldungen des Auszahlungs-Vertrags
+        vault, evm = fetch._get(fetch._opener(), services._UR + "/sn/epoch", "URnetwork")["settlement_vault_address"], ("https://lite.chain.opentensor.ai",)
+        head, words = int(wallets._rpc(evm, "Bittensor", "eth_blockNumber", []), 16), []
+        for i in range(40):
+            for e in wallets._rpc(evm, "Bittensor", "eth_getLogs", [{"address": vault, "fromBlock": hex(head - 1000 * (i + 1)), "toBlock": hex(head - 1000 * i - 1)}]):
+                data = e["data"][2:]
+                words += e["topics"][1:] + ["0x" + data[k:k + 64] for k in range(0, len(data), 64)]
+        words = [w for w in dict.fromkeys(words) if len(w.strip("0x")) > 45][:25]
+        print("   ", len(words), "mögliche Wallets")
+        for w in words:
+            d = fetch._get(fetch._opener(), f"{services._UR}/sn/ledger/account?coldkey={w}&partial=true", "URnetwork")
+            if d.get("accounts"):
+                got = get("urnetwork", address=ss58(bytes.fromhex(w[2:])))
+                return check("URnetwork: Stand einer Wallet", isinstance(got, float), f"→ {got} SN25")
+        check("URnetwork: Stand einer Wallet", False, "keine gefunden")
+
+    def ss58(key):
+        raw = b"\x2a" + key
+        raw += hashlib.blake2b(b"SS58PRE" + raw).digest()[:2]
+        n, text = int.from_bytes(raw, "big"), ""
+        while n:
+            n, r = divmod(n, 58)
+            text = wallets._B58[r] + text
+        return text
 
     def coins():
         with_coin = {pf: m["coin"] for pf, m in PLATFORMS.items() if m.get("coin")}
