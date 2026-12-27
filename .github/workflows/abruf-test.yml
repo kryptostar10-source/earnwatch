@@ -1,0 +1,25 @@
+# Fragt die echten Anbieter ab: Antworten sie noch so, wie EarnWatch es erwartet? (tests/abruf_test.py)
+# Es werden nur öffentliche Adressen und absichtlich falsche Zugänge benutzt, nie ein echtes Konto.
+name: Abruf-Test
+on:
+  pull_request:
+    paths: ["app/earnwatch/services.py", "app/earnwatch/wallets.py", "app/earnwatch/cognito.py", "app/earnwatch/fetch.py",
+            "app/earnwatch/prices.py", "tests/abruf_test.py", ".github/workflows/abruf-test.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  abruf:
+    name: Abruf bei den Anbietern
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Python-Pakete
+        run: python3 -m venv /tmp/ew && /tmp/ew/bin/pip install --quiet --require-hashes --only-binary :all: -r app/requirements.txt
+      - name: Anbieter abfragen
+        run: /tmp/ew/bin/python tests/abruf_test.py netz

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_setup.html" import setupform, setuphelp %}
+{% from "_setup.html" import handform, setupform, setuphelp %}
 {% block title %}Einstellungen · EarnWatch{% endblock %}
 {% block content %}
 <meta name="csrf-token" content="{{ csrf }}">
@@ -43,9 +43,10 @@
       {% elif pf in configured and ex and ex - now < 5 * 86400 %}<span class="pill warn">läuft in {{ ((ex - now) / 86400)|round(0, 'ceil')|int }} T. ab</span>
       {% elif pf in configured %}<span class="pill ok">gespeichert{% if ex %} · bis {{ ex|dtfmt }}{% endif %}</span>
       {% elif meta.fallback_creds and meta.fallback_creds in configured %}<span class="pill dim">nutzt {{ platforms[meta.fallback_creds].name }}-Zugang</span>
-      {% elif meta.manual %}<span class="pill warn">manuell</span>{% endif %}
+      {% elif meta.manual or (pf in byhand and pf not in empty) %}<span class="pill warn">manuell</span>{% endif %}
     </header>
     {{ setupform(pf, meta, pf in configured, csrf) }}
+    {% if pf in byhand %}{{ handform(pf, byhand[pf], csrf) }}{% endif %}
     <form method="post" action="/settings/visibility" class="hideform">
       <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="platform" value="{{ pf }}">
       <input type="hidden" name="hide" value="1">

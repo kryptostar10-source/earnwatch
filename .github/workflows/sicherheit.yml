@@ -29,10 +29,11 @@ jobs:
           (cd desktop && npm audit --package-lock-only)
           cargo install cargo-audit --locked --quiet
           cargo audit -f desktop/src-tauri/Cargo.lock
-      - name: Anmeldung mit mehreren Geräten
+      - name: Anmeldung mit mehreren Geräten und Abrufe
         run: |
           python3 -m venv /tmp/ew && /tmp/ew/bin/pip install --quiet --require-hashes --only-binary :all: -r app/requirements.txt
           /tmp/ew/bin/python tests/session_test.py
+          /tmp/ew/bin/python tests/abruf_test.py
       - name: Shell-Skripte
         run: shellcheck -S error ./*.sh desktop/*.sh
 

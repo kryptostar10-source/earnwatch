@@ -32,6 +32,17 @@
     </div>
     {% endif %}
 {% endmacro %}
+{# Solange kein Zugang gespeichert ist, lässt sich der Stand auch eintragen. hand: Angaben dafür (services.by_hand) #}
+{% macro handform(pf, hand, csrf, back='') %}
+    <details class="handform"><summary>Lieber von Hand eintragen</summary>
+      <form method="post" action="/settings/{{ pf }}" class="manual">
+        <input type="hidden" name="csrf" value="{{ csrf }}">{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+        <label class="sr-only" for="h-{{ pf }}">Kontostand {{ hand.name }}</label>
+        <input id="h-{{ pf }}" name="balance" inputmode="decimal" placeholder="Stand in {{ '$' if hand.unit == 'USD' else hand.unit }}" required>
+        <button class="btn sm">Eintragen</button>
+      </form>
+    </details>
+{% endmacro %}
 {% macro setuphelp(meta) %}
     {% if not meta.account %}<p class="hint">{{ meta.hint }}</p>{% endif %}
     {% if meta.howto %}<ol class="howto">{% for st in meta.howto %}<li>{{ st }}</li>{% endfor %}</ol>{% endif %}
