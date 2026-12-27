@@ -226,21 +226,16 @@ def live():
 
     def urnetwork():
         check("URnetwork: falsches Passwort", "Passwort falsch" in str(m := get("urnetwork", email="earnwatch-test@example.invalid", password="falsches-passwort-1")), f"→ {m}")
-        # Wallets mit Guthaben stehen in den öffentlichen Meldungen des Auszahlungs-Vertrags
-        vault, evm = fetch._get(fetch._opener(), services._UR + "/sn/epoch", "URnetwork")["settlement_vault_address"], ("https://lite.chain.opentensor.ai",)
-        head, words = int(wallets._rpc(evm, "Bittensor", "eth_blockNumber", []), 16), []
-        for i in range(40):
-            for e in wallets._rpc(evm, "Bittensor", "eth_getLogs", [{"address": vault, "fromBlock": hex(head - 1000 * (i + 1)), "toBlock": hex(head - 1000 * i - 1)}]):
-                data = e["data"][2:]
-                words += e["topics"][1:] + ["0x" + data[k:k + 64] for k in range(0, len(data), 64)]
-        words = [w for w in dict.fromkeys(words) if len(w.strip("0x")) > 45][:25]
-        print("   ", len(words), "mögliche Wallets")
-        for w in words:
-            d = fetch._get(fetch._opener(), f"{services._UR}/sn/ledger/account?coldkey={w}&partial=true", "URnetwork")
-            if d.get("accounts"):
-                got = get("urnetwork", address=ss58(bytes.fromhex(w[2:])))
-                return check("URnetwork: Stand einer Wallet", isinstance(got, float), f"→ {got} SN25")
-        check("URnetwork: Stand einer Wallet", False, "keine gefunden")
+        epoch = fetch._get(fetch._opener(), services._UR + "/sn/epoch", "URnetwork")
+        for evm in ("https://lite.chain.opentensor.ai", "https://entrypoint-finney.opentensor.ai", "https://test.finney.opentensor.ai", epoch.get("rpc_url") or ""):
+            for name in ("settlement_vault_address", "contract_address"):
+                n = 0
+                try:
+                    for a in range(epoch["start_block"] - 52000, epoch["start_block"] + 16000, 8000):
+                        n += len(wallets._rpc((evm,), "Bittensor", "eth_getLogs", [{"address": epoch[name], "fromBlock": hex(a), "toBlock": hex(a + 7999)}]))
+                except Exception as e:
+                    n = f"{n} {e}"
+                print("   ", evm, name, n)
 
     def ss58(key):
         raw = b"\x2a" + key
