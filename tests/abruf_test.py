@@ -248,6 +248,14 @@ def live():
         got = str(get(pf, **creds))
         check(f"{PLATFORMS[pf]['name']}: falscher Zugang wird erkannt", want in got, f"→ {got}")
 
+    def flows():   # einmalig: welche Anmeldewege erlaubt Wipter?
+        for flow, extra in (("USER_PASSWORD_AUTH", {"PASSWORD": "falsches-passwort-1"}), ("USER_SRP_AUTH", {"SRP_A": "ab" * 100})):
+            print(flow, fetch._request(fetch._opener(), "https://cognito-idp.us-west-2.amazonaws.com/", method="POST", error_body=True, headers={
+                "Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "AWSCognitoIdentityProviderService.InitiateAuth"},
+                body={"ClientId": services._WIPTER_APP, "AuthFlow": flow, "AuthParameters": {"USERNAME": "earnwatch-test@example.invalid", **extra}})[:2])
+        print("Kontostand ohne gültigen Zugang", fetch._request(fetch._opener(), "https://ppc.api.wipter.com/api/web/v1/wipter/app/balance/pending", error_body=True,
+                                                                 headers={"Authorization": "Bearer falsch"})[:2])
+    step("Wege", flows)
     for pf in ("helium", "nosana", "ionet"):
         step(PLATFORMS[pf]["name"], lambda pf=pf: sol(pf))
     step("Golem", lambda: erc("golem", wallets._POLYGON, "0x0B220b82F3eA3B7F6d9A1D8ab58930C064A2b5Bf", 5000))

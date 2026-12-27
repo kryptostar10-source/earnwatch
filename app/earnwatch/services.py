@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import base64
 import datetime as dt
-import hashlib
 import http.cookiejar
 import ipaddress
 import re
@@ -214,7 +213,7 @@ def _proxybase(creds: dict):
 
 # Kennung der Wipter-App beim Anmeldedienst. Sie steckt in jeder installierten App, ist also kein Geheimnis.
 _WIPTER_POOL, _WIPTER_APP = "us-west-2_ErAI4NHT1", "4isku1tmrioog84a88qkl7cnd4"
-_wipter_tokens: dict[str, str] = {}   # gilt etwa einen Tag – so ist nicht bei jedem Abruf eine neue Anmeldung nötig
+_wipter_tokens: dict[tuple[str, str], str] = {}   # je Zugang; gilt etwa einen Tag – so ist nicht bei jedem Abruf eine neue Anmeldung nötig
 
 
 def wipter(creds: dict):
@@ -222,7 +221,7 @@ def wipter(creds: dict):
     email, password = (creds.get("email") or "").strip(), creds.get("password") or ""
     if not email or not password:
         raise CollectError("Bitte E-Mail und Passwort von Wipter eintragen")
-    key, op = hashlib.sha256(f"{email}\0{password}".encode()).hexdigest(), _opener()
+    key, op = (email, password), _opener()
 
     def ask(token: str):
         return _request(op, "https://ppc.api.wipter.com/api/web/v1/wipter/app/balance/pending", headers={"Authorization": f"Bearer {token}"})[:2]

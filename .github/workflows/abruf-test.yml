@@ -20,6 +20,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Python-Pakete
-        run: python3 -m venv /tmp/ew && /tmp/ew/bin/pip install --quiet --require-hashes --only-binary :all: -r app/requirements.txt
+        run: |
+          python3 -m venv /tmp/ew && /tmp/ew/bin/pip install --quiet --require-hashes --only-binary :all: -r app/requirements.txt
       - name: Anbieter abfragen
         run: /tmp/ew/bin/python tests/abruf_test.py netz
