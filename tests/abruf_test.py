@@ -248,13 +248,27 @@ def live():
         got = str(get(pf, **creds))
         check(f"{PLATFORMS[pf]['name']}: falscher Zugang wird erkannt", want in got, f"→ {got}")
 
-    def flows():   # einmalig: welche Anmeldewege erlaubt Wipter?
-        for flow, extra in (("USER_PASSWORD_AUTH", {"PASSWORD": "falsches-passwort-1"}), ("USER_SRP_AUTH", {"SRP_A": "ab" * 100})):
-            print(flow, fetch._request(fetch._opener(), "https://cognito-idp.us-west-2.amazonaws.com/", method="POST", error_body=True, headers={
-                "Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "AWSCognitoIdentityProviderService.InitiateAuth"},
-                body={"ClientId": services._WIPTER_APP, "AuthFlow": flow, "AuthParameters": {"USERNAME": "earnwatch-test@example.invalid", **extra}})[:2])
-        print("Kontostand ohne gültigen Zugang", fetch._request(fetch._opener(), "https://ppc.api.wipter.com/api/web/v1/wipter/app/balance/pending", error_body=True,
-                                                                 headers={"Authorization": "Bearer falsch"})[:2])
+    def flows():
+        def ask(url, **kw):
+            t = time.time()
+            try:
+                st, raw, _ = fetch._request(fetch._opener(), url, error_body=True, timeout=15, **kw)
+            except fetch.CollectError as e:
+                st, raw = str(e), b""
+            print("  ", url[:90], st, f"{time.time() - t:.1f}s", raw[:260])
+            return raw
+        owner = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+        for u in ("https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com", "https://solana.drpc.org", "https://solana.api.onfinality.io/public",
+                  "https://public.rpc.solanavibestation.com", "https://solana.leorpc.com/?api_key=FREE", "https://api.mainnet.solana.com", "https://solana-mainnet.public.blastapi.io"):
+            for m, p in (("getTokenAccountsByOwner", [owner, {"mint": "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux"}, {"encoding": "jsonParsed"}]),
+                         ("getSignaturesForAddress", ["hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux", {"limit": 2}])):
+                ask(u, method="POST", body={"jsonrpc": "2.0", "id": 1, "method": m, "params": p})
+        for u in ("https://polygon-bor-rpc.publicnode.com", "https://polygon-rpc.com", "https://polygon.drpc.org", "https://1rpc.io/matic", "https://polygon-public.nodies.app"):
+            ask(u, method="POST", body={"jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [{"to": "0x0B220b82F3eA3B7F6d9A1D8ab58930C064A2b5Bf", "data": "0x18160ddd"}, "latest"]})
+        for u in ("https://api.stats.golem.network/v1/network/online", "https://api.stats.golem.network/v2/network/online", "https://api.sentineldao.com/cosmos/base/tendermint/v1beta1/node_info",
+                  "https://api.coingecko.com/api/v3/search?query=tari", "https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&ids=minotari-tari,tari,mainframe-2,sn25,deeper-network",
+                  "https://api.bringyour.com/sn/top", "https://api.bringyour.com/sn/epoch"):
+            ask(u)
     step("Wege", flows)
     for pf in ("helium", "nosana", "ionet"):
         step(PLATFORMS[pf]["name"], lambda pf=pf: sol(pf))
