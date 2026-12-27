@@ -11,6 +11,7 @@ import urllib.parse
 
 from .fetch import _MISSING, CollectError, _dict, _get, _num, _opener
 
+_HEAD = {"User-Agent": "EarnWatch (+https://github.com/kryptostar10-source/earnwatch)"}   # Solana weist Programme ab, die sich als Browser ausgeben
 _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _B32 = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
@@ -27,7 +28,7 @@ def b58decode(text: str) -> bytes:
 
 
 def ss58_key(text: str, prefix: int = 42) -> bytes | None:
-    """Schlüssel aus einer Adresse wie 5Grw… (Bittensor, Deeper) – None, wenn sie nicht stimmt."""
+    """Schlüssel aus einer Adresse wie 5Grw… (Bittensor) – None, wenn sie nicht stimmt."""
     try:
         raw = b58decode(text)
     except ValueError:
@@ -77,7 +78,7 @@ def _first(urls, ask):
 
 def _rpc(urls, name: str, method: str, params: list):
     def ask(url: str):
-        d = _dict(_get(_opener(), url, name, method="POST", body={"jsonrpc": "2.0", "id": 1, "method": method, "params": params},
+        d = _dict(_get(_opener(), url, name, method="POST", body={"jsonrpc": "2.0", "id": 1, "method": method, "params": params}, headers=_HEAD,
                        login=f"{name} antwortet gerade nicht"))
         if "result" not in d:
             raise CollectError(f"{name} antwortet gerade nicht – nächster Versuch beim nächsten Abruf")
@@ -89,7 +90,7 @@ _UNKNOWN = "Auf dieser Adresse ist noch nie etwas eingegangen – stimmt sie?"
 
 
 # --- Solana: Helium, Nosana, io.net -------------------------------------------
-_SOLANA = ("https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com")
+_SOLANA = ("https://api.mainnet-beta.solana.com",)   # andere kostenlose Zugänge geben den Bestand einer Wallet nicht heraus
 _SOLANA_HINT = "Bitte die Adresse deiner Solana-Wallet eintragen (32 bis 44 Zeichen)"
 
 
@@ -111,7 +112,7 @@ def solana(mint: str, creds: dict):
 
 
 # --- Netze wie Ethereum: Golem (Polygon), Nodle (ZKsync Era) ------------------
-_POLYGON = ("https://polygon-bor-rpc.publicnode.com", "https://polygon-rpc.com")
+_POLYGON = ("https://polygon-bor-rpc.publicnode.com", "https://polygon.drpc.org")
 _ZKSYNC = ("https://mainnet.era.zksync.io",)
 
 
@@ -140,7 +141,7 @@ def nodle(creds: dict):
 
 
 # --- Sentinel -----------------------------------------------------------------
-_SENTINEL = ("https://sentinel-rest.publicnode.com", "https://sentinel-api.polkachu.com", "https://api.sentinel.quokkastake.io")
+_SENTINEL = ("https://sentinel-rest.publicnode.com", "https://sentinel-api.polkachu.com", "https://api.sentineldao.com")
 
 
 def sentinel(creds: dict):
@@ -148,7 +149,7 @@ def sentinel(creds: dict):
     if not got or got[0] not in ("sent", "sentnode"):
         raise CollectError("Bitte die Adresse deines Nodes eintragen (sent1… oder sentnode1…)")
     a = bech32_make("sent", got[1])   # Node und Wallet haben denselben Schlüssel, nur die Vorsilbe ist anders
-    d = _dict(_first(_SENTINEL, lambda url: _get(_opener(), f"{url}/cosmos/bank/v1beta1/balances/{a}/by_denom?denom=udvpn", "Sentinel")))
+    d = _dict(_first(_SENTINEL, lambda url: _get(_opener(), f"{url}/cosmos/bank/v1beta1/balances/{a}/by_denom?denom=udvpn", "Sentinel", headers=_HEAD)))
     return _num(_dict(d.get("balance")).get("amount")) / 1e6, {}
 
 
@@ -165,7 +166,7 @@ def flux(creds: dict):
         raise CollectError(hint)
 
     def ask(path: str):
-        d = _dict(_get(_opener(), f"{_FLUX}/{path}{urllib.parse.quote(a)}", "Flux"))
+        d = _dict(_get(_opener(), f"{_FLUX}/{path}{urllib.parse.quote(a)}", "Flux", headers=_HEAD))
         if d.get("status") != "success":
             raise CollectError("Flux antwortet gerade nicht – nächster Versuch beim nächsten Abruf")
         return d.get("data")
@@ -176,22 +177,3 @@ def flux(creds: dict):
     nodes = [n for n in nodes if isinstance(n, dict) and n.get("payment_address") == a] if isinstance(nodes, list) else []
     total -= sum(_num(n.get("amount"), "Das Pfand") for n in nodes)
     return max(0.0, total), {"geraete": len(nodes), "online": len(nodes)} if nodes else {}
-
-
-# --- Deeper Network ---------------------------------------------------------------
-_DEEPER = ("https://mainnet-deeper-chain.deeper.network",)
-_ACCOUNT = "0x26aa394eea5630e07c48ae0c9558cef7b99d880ec681799c0cf30e8886371da9"   # Speicherplatz „System.Account“, in jedem Substrate-Netz gleich
-
-
-def deeper(creds: dict):
-    key = ss58_key(_typed(creds))
-    if not key:
-        raise CollectError("Bitte die Adresse deiner Deeper-Wallet eintragen (beginnt mit 5, 48 Zeichen)")
-    v = _rpc(_DEEPER, "Deeper Chain", "state_getStorage", [_ACCOUNT + hashlib.blake2b(key, digest_size=16).hexdigest() + key.hex()])
-    if v is None:
-        raise CollectError(_UNKNOWN)
-    if not isinstance(v, str) or not re.fullmatch(r"0x[0-9a-fA-F]{160}", v):   # 4 Zähler (je 4 Byte), dann 4 Beträge (je 16 Byte)
-        raise CollectError(_MISSING.format("Der Kontostand"))
-    raw = bytes.fromhex(v[2:])
-    free, reserved = (int.from_bytes(raw[i:i + 16], "little") for i in (16, 32))
-    return (free + reserved) / 1e18, {}

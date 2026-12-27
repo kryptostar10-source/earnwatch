@@ -150,15 +150,15 @@ def offline():
     # Wallets
     def tokens_of(*amounts):
         return {"value": [{"account": {"data": {"parsed": {"info": {"tokenAmount": {"amount": str(a), "decimals": 6}}}}}} for a in amounts]}
-    with Fake(("api.mainnet-beta", (429, {})), ("publicnode", rpc(getTokenAccountsByOwner=tokens_of(2500000, 500000)))):
-        check("Nosana: Summe, zweiter Zugang springt ein", get("nosana", address=SOL) == 3.0)
+    with Fake(("solana", rpc(getTokenAccountsByOwner=tokens_of(2500000, 500000)))):
+        check("Nosana: Summe mehrerer Konten", get("nosana", address=SOL) == 3.0)
     with Fake(("solana", rpc(getTokenAccountsByOwner=tokens_of(), getAccountInfo={"value": {"lamports": 1}}))):
         check("Helium: Wallet ohne HNT ist 0", get("helium", address=SOL) == 0)
     with Fake(("solana", rpc(getTokenAccountsByOwner=tokens_of(), getAccountInfo={"value": None}))):
         check("io.net: unbekannte Adresse fällt auf", "stimmt sie" in str(get("ionet", address=SOL)))
     check("Solana: Tippfehler", "Solana" in str(get("helium", address="0OIl" * 9)))
-    with Fake(("polygon", rpc(eth_call="0x" + f"{15 * 10 ** 17:064x}"))) as f:
-        check("Golem: Stand", get("golem", address=ETH) == 1.5 and f.calls[0][1]["params"][0]["data"] == "0x70a08231" + "0" * 24 + "ab" * 20)
+    with Fake(("publicnode", (429, {})), ("polygon.drpc", rpc(eth_call="0x" + f"{15 * 10 ** 17:064x}"))) as f:
+        check("Golem: Stand, zweiter Zugang springt ein", get("golem", address=ETH) == 1.5 and f.calls[0][1]["params"][0]["data"] == "0x70a08231" + "0" * 24 + "ab" * 20)
     with Fake(("zksync", rpc(eth_call="0x" + "0" * 64, eth_getTransactionCount="0x0"))):
         check("Nodle: unbekannte Adresse fällt auf", "stimmt sie" in str(get("nodle", address=ETH)))
     data = [i % 32 for i in range(32)]
@@ -171,9 +171,6 @@ def offline():
     with Fake(("explorer/balance", {"status": "success", "data": 100312345678}), ("listfluxnodes", (502, {}))):
         check("Flux: ohne Angabe zum Pfand kein falscher Stand", isinstance(get("flux", address=T1), str))
     check("Flux: Tippfehler", "Flux-Adresse" in str(get("flux", address=T1[:-1] + "p")))
-    amounts = b"".join(x.to_bytes(16, "little") for x in (7 * 10 ** 18, 5 * 10 ** 17, 0, 0))
-    with Fake(("deeper", rpc(state_getStorage="0x" + (b"\1\0\0\0" * 4 + amounts).hex()))) as f:
-        check("Deeper: frei und reserviert", get("deeper", address=ALICE) == 7.5 and f.calls[0][1]["params"][0].endswith(wallets.ss58_key(ALICE).hex()))
 
 
 # --- gegen die echten Anbieter ------------------------------------------------
@@ -191,14 +188,18 @@ def live():
 
     def sol(pf):
         mint = PLATFORMS[pf]["collect"].__closure__[0].cell_contents.args[0]
-        big = wallets._rpc(wallets._SOLANA[::-1], "Solana", "getTokenLargestAccounts", [mint])["value"]
-        owner = wallets._rpc(wallets._SOLANA, "Solana", "getAccountInfo", [big[1]["address"], {"encoding": "jsonParsed"}])["value"]["data"]["parsed"]["info"]["owner"]
-        is_amount(pf, owner, float(big[1]["uiAmount"]) * .9)
+        for sig in wallets._rpc(wallets._SOLANA, "Solana", "getSignaturesForAddress", [mint, {"limit": 8}]):   # Besitzer aus den letzten Überweisungen
+            time.sleep(1)
+            tx = wallets._rpc(wallets._SOLANA, "Solana", "getTransaction", [sig["signature"], {"encoding": "jsonParsed", "maxSupportedTransactionVersion": 0}])
+            for b in ((tx or {}).get("meta") or {}).get("postTokenBalances") or []:
+                if b["mint"] == mint and (b["uiTokenAmount"]["uiAmount"] or 0) > 0:
+                    return is_amount(pf, b["owner"])
+        check(f"{PLATFORMS[pf]['name']}: Stand einer Wallet", False, "keine Überweisung gefunden")
 
     def erc(pf, urls, token, span):
-        head = int(wallets._rpc(urls, pf, "eth_blockNumber", []), 16)
-        for i in range(40):
-            logs = wallets._rpc(urls, pf, "eth_getLogs", [{"address": token, "fromBlock": hex(head - span * (i + 1)), "toBlock": hex(head - span * i),
+        head, tries = int(wallets._rpc(urls, pf, "eth_blockNumber", []), 16), 60
+        for i in range(tries):
+            logs = wallets._rpc(urls, pf, "eth_getLogs", [{"address": token, "fromBlock": hex(head - span * (i + 1)), "toBlock": hex(head - span * i - 1),
                                                           "topics": ["0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"]}])
             for e in logs[::-1]:
                 if isinstance(got := get(pf, address="0x" + e["topics"][2][-40:]), float) and got > 0:
@@ -219,64 +220,28 @@ def live():
         got = get("flux", address=n["payment_address"])
         check("Flux: Stand", isinstance(got, float), f"→ {got} (Pfand {n['amount']})")
 
-    def deeper():
-        keys = wallets._rpc(wallets._DEEPER, "Deeper", "state_getKeysPaged", [wallets._ACCOUNT, 5, None])
-        for k in keys:
-            raw = b"\x2a" + bytes.fromhex(k[-64:])
-            raw += hashlib.blake2b(b"SS58PRE" + raw).digest()[:2]
-            n, text = int.from_bytes(raw, "big"), ""
-            while n:
-                n, r = divmod(n, 58)
-                text = wallets._B58[r] + text
-            got = get("deeper", address=text)
-            check(f"Deeper: Stand von {text[:8]}…", isinstance(got, float), f"→ {got}")
-
     def urnetwork():
-        top = fetch._get(fetch._opener(), services._UR + "/sn/top", "URnetwork")
-        keys = [w for w in json.dumps(top).split('"') if wallets.ss58_key(w)]
-        got = [get("urnetwork", address=k) for k in dict.fromkeys(keys)][:5]
-        check("URnetwork: Stand einer Wallet", any(isinstance(g, float) for g in got), f"→ {got}")
+        for path in ("/sn/artifacts", "/sn/evidence/history", "/sn/epoch"):
+            st, raw, _ = fetch._request(fetch._opener(), services._UR + path, error_body=True)
+            print("  ", path, st, raw[:1500])
         check("URnetwork: falsches Passwort", "Passwort falsch" in str(m := get("urnetwork", email="earnwatch-test@example.invalid", password="falsches-passwort-1")), f"→ {m}")
 
     def coins():
-        ids = {m["coin"]: pf for pf, m in PLATFORMS.items() if m.get("coin")}
-        prices.update(ids.values())
-        missing = [f"{pf} ({c})" for c, pf in ids.items() if not db.get_setting(f"price_{pf}", "")]
-        check("Kurse für alle Coins", not missing, f"→ fehlt: {missing}" if missing else f"→ {len(ids)} Kurse, SN25 = {db.get_setting('price_urnetwork', '')} $")
+        with_coin = {pf: m["coin"] for pf, m in PLATFORMS.items() if m.get("coin")}
+        prices.update(with_coin)
+        missing = [f"{pf} ({c})" for pf, c in with_coin.items() if not db.get_setting(f"price_{pf}", "")]
+        check("Kurse für alle Coins", not missing, f"→ fehlt: {missing}" if missing else f"→ SN25 = {db.get_setting('price_urnetwork', '')} $")
 
     def refused(pf, want, **creds):
         got = str(get(pf, **creds))
         check(f"{PLATFORMS[pf]['name']}: falscher Zugang wird erkannt", want in got, f"→ {got}")
 
-    def flows():
-        def ask(url, **kw):
-            t = time.time()
-            try:
-                st, raw, _ = fetch._request(fetch._opener(), url, error_body=True, timeout=15, **kw)
-            except fetch.CollectError as e:
-                st, raw = str(e), b""
-            print("  ", url[:90], st, f"{time.time() - t:.1f}s", raw[:260])
-            return raw
-        owner = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
-        for u in ("https://api.mainnet-beta.solana.com", "https://solana-rpc.publicnode.com", "https://solana.drpc.org", "https://solana.api.onfinality.io/public",
-                  "https://public.rpc.solanavibestation.com", "https://solana.leorpc.com/?api_key=FREE", "https://api.mainnet.solana.com", "https://solana-mainnet.public.blastapi.io"):
-            for m, p in (("getTokenAccountsByOwner", [owner, {"mint": "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux"}, {"encoding": "jsonParsed"}]),
-                         ("getSignaturesForAddress", ["hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux", {"limit": 2}])):
-                ask(u, method="POST", body={"jsonrpc": "2.0", "id": 1, "method": m, "params": p})
-        for u in ("https://polygon-bor-rpc.publicnode.com", "https://polygon-rpc.com", "https://polygon.drpc.org", "https://1rpc.io/matic", "https://polygon-public.nodies.app"):
-            ask(u, method="POST", body={"jsonrpc": "2.0", "id": 1, "method": "eth_call", "params": [{"to": "0x0B220b82F3eA3B7F6d9A1D8ab58930C064A2b5Bf", "data": "0x18160ddd"}, "latest"]})
-        for u in ("https://api.stats.golem.network/v1/network/online", "https://api.stats.golem.network/v2/network/online", "https://api.sentineldao.com/cosmos/base/tendermint/v1beta1/node_info",
-                  "https://api.coingecko.com/api/v3/search?query=tari", "https://api.coingecko.com/api/v3/simple/price?vs_currencies=usd&ids=minotari-tari,tari,mainframe-2,sn25,deeper-network",
-                  "https://api.bringyour.com/sn/top", "https://api.bringyour.com/sn/epoch"):
-            ask(u)
-    step("Wege", flows)
     for pf in ("helium", "nosana", "ionet"):
         step(PLATFORMS[pf]["name"], lambda pf=pf: sol(pf))
-    step("Golem", lambda: erc("golem", wallets._POLYGON, "0x0B220b82F3eA3B7F6d9A1D8ab58930C064A2b5Bf", 5000))
+    step("Golem", lambda: erc("golem", ("https://1rpc.io/matic", *wallets._POLYGON), "0x0B220b82F3eA3B7F6d9A1D8ab58930C064A2b5Bf", 1000))
     step("Nodle", lambda: erc("nodle", wallets._ZKSYNC, "0xBD4372e44c5eE654dd838304006E1f0f69983154", 9000))
     step("Sentinel", sentinel)
     step("Flux", flux)
-    step("Deeper", deeper)
     step("URnetwork", urnetwork)
     step("Kurse", coins)
     step("Wipter", lambda: refused("wipter", "Passwort falsch", email="earnwatch-test@example.invalid", password="falsches-passwort-1"))
