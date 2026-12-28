@@ -216,6 +216,9 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:var(--pill)}
 .tile .foot .errtext{flex-basis:100%}
 form.manual{display:flex;gap:8px;margin:0}
 form.manual input{margin:0;height:40px;font-size:13px;border-radius:var(--pill)}
+.handform{margin:14px 0 0}
+.handform summary{cursor:pointer;font-size:13px;color:var(--muted)}
+.handform form{margin-top:10px}
 
 /* ---------- Login / Einrichtung ---------- */
 main.auth{min-height:100vh;display:grid;place-items:center;padding:16px}

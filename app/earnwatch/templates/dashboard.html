@@ -306,6 +306,7 @@
         <input id="m-{{ p.id }}" name="balance" inputmode="decimal" placeholder="Stand in {{ '$' if p.unit == 'USD' else p.unit }}" required>
         <button class="btn sm">Eintragen</button>
       </form>
+      {% if p.can_auto and not status.mirror %}<p class="small muted"><a href="/p/{{ p.id }}#auto">Geht jetzt auch automatisch – einrichten</a></p>{% endif %}
       {% elif not p.configured %}
       <p class="small muted"><a href="/p/{{ p.id }}">Jetzt einrichten</a></p>
       {% endif %}

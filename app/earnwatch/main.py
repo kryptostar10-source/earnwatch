@@ -33,7 +33,7 @@ from starlette.templating import Jinja2Templates
 from markupsafe import Markup
 
 from . import (achievements, agents, auth, backup, icons, lockdown, mining, mirror, prices, wallpaper, webauthn, charts, config, db, events, fx,
-               notify, stats, totp, walls)
+               notify, services, stats, totp, walls)
 from .collectors import CATEGORIES, CATEGORY_TEXT, PLATFORMS
 from .services import SERVICES
 
@@ -532,7 +532,7 @@ async def collect_all(only: str | None = None) -> list:
                     db.save_history(res.platform, res.history)
                 events.after_result(res, rmeta, runs_before.get(res.platform))
                 if res.ok:
-                    db.add_snapshot(res.platform, res.balance, rmeta["unit"])
+                    db.add_snapshot(res.platform, res.balance, services.series(rmeta))
                     db.add_run(res.platform, True, None)
                     if res.price_usd:
                         db.set_setting(f"price_{res.platform}", str(res.price_usd))
@@ -944,6 +944,7 @@ async def platform_page(request: Request):
     p = det["p"]
     return render(request, "platform.html", {
         "user": user, "x": det, "p": p, "view": view, "period": period, "meta": PLATFORMS[pf],
+        "byhand": services.by_hand(PLATFORMS[pf]) if "hand" in PLATFORMS[pf] and pf not in db.configured_platforms() else None,
         "fresh": det["since"] is None and not (p["run"] and p["run"]["ok"]), "month_name": MONTHS[dt.datetime.now(stats.TZ).month - 1],
         "bars_svg": charts.platform_bars(det["bars"], p["color"], p["unit"], det["avg"]),
         "shares_svg": charts.count_bars(p["info"].get("shares", {}).get("days", []), "#f59e0b")
@@ -1178,11 +1179,11 @@ async def hidden_page(request: Request):
     user = current_user(request)
     if not user:
         return redirect("/login" if db.user_count() else "/setup")
-    cats = dict(CATEGORIES)
+    cats, conf = dict(CATEGORIES), db.configured_platforms(include_hidden=True)
     pfs = sorted((pf for pf in db.hidden_platforms() if pf in PLATFORMS), key=lambda x: PLATFORMS[x]["name"])
     units = {}
     for pf in pfs:   # Einstellungen VOR dem Datenbank-Block lesen (eine Verbindung zur Zeit)
-        unit = PLATFORMS[pf]["unit"]
+        unit = services.in_use(PLATFORMS[pf], pf in conf)["unit"]
         if unit == "COIN":
             try:
                 unit = str(json.loads(db.get_setting(f"info_{pf}", "{}")).get("coin") or "COIN")[:12]
@@ -1321,6 +1322,7 @@ async def settings_page(request: Request):
         "recovery_left": len(db.recovery_hashes(user)),
         "platforms": {k: v for k, v in PLATFORMS.items() if k in shown},
         "configured": conf,
+        "byhand": {pf: services.by_hand(PLATFORMS[pf]) for pf in shown if "hand" in PLATFORMS.get(pf, {}) and pf not in conf},
         "empty": shown - conf.keys() - db.platforms_with_data(),   # hinzugefügt, aber noch leer: lässt sich ganz entfernen
         "runs": db.last_runs(),
         "containers": _json_setting("containers"),
@@ -1389,13 +1391,13 @@ async def settings_save(request: Request):
                                        "Benachrichtigungen funktionieren!", tags=["tada"], wait=True))
         flash(request, ("Fehler: " + "; ".join(errs)) if errs else "Test gesendet – schau aufs Handy.", "err" if errs else "ok")
         return redirect("/settings#notify")
-    if what in PLATFORMS and PLATFORMS[what].get("manual"):
-        meta = PLATFORMS[what]
+    if what in PLATFORMS and (PLATFORMS[what].get("manual") or ("hand" in PLATFORMS[what] and "balance" in form and what not in db.own_platforms())):
+        meta = services.in_use(PLATFORMS[what], False)
         val = _typed_amount(form.get("balance") or "", meta["unit"])
         if val is None:
             flash(request, "Bitte einen Betrag wie 3,47 eingeben.", "err")
         else:
-            db.add_snapshot(what, round(val, 8), meta["unit"])
+            db.add_snapshot(what, round(val, 8), services.series(meta))
             db.add_run(what, True, None)
             if meta.get("coin"):
                 await run_in_threadpool(prices.update, [what])

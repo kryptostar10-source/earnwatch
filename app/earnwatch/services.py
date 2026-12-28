@@ -2,72 +2,28 @@
 
 Welche es gibt, richtet sich nach der Liste der aktiven Dienste von CashPilot (https://github.com/GeiserX/CashPilot);
 Abrufe und Texte hier sind eigene. Zwei Arten:
-- mit Abruf: EarnWatch liest den Stand über eine Schnittstelle des Anbieters (feste HTTPS-Adressen, siehe fetch.py)
-  oder – bei Storj und MystNodes – direkt vom eigenen Node im Heimnetz (siehe _home).
+- mit Abruf: EarnWatch liest den Stand über eine Schnittstelle des Anbieters (feste HTTPS-Adressen, siehe fetch.py),
+  aus öffentlichen Blockchain-Daten (siehe wallets.py) oder – bei Storj, MystNodes und Sia – direkt vom eigenen Node
+  im Heimnetz (siehe _home). Mit „hand“ lässt sich der Stand auch eintragen, solange kein Zugang gespeichert ist.
 - von Hand: Der Anbieter hat keine brauchbare Schnittstelle, der Stand wird wie bei Wipter eingetragen.
 Kurse der Coins holt prices.py für alle zusammen.
 """
 from __future__ import annotations
 
+import base64
 import datetime as dt
 import http.cookiejar
 import ipaddress
-import math
 import re
 import time
 import urllib.parse
 import urllib.request
-import zlib
 from functools import partial
+from zoneinfo import ZoneInfo
 
-from .fetch import CollectError, Result, _device_info, _device_list, _json, _opener, _request, _safe_devices
-
-_MISSING = "{} fehlt in der Antwort – hat der Anbieter etwas geändert?"
-
-
-def _num(v, what: str = "Der Kontostand") -> float:
-    """Zahl aus einer Antwort. Fehlt sie oder ist sie unsinnig, gibt es einen Fehler – nie stillschweigend eine 0."""
-    try:
-        x = float(str(v).replace("$", "").replace(",", "").strip()) if not isinstance(v, bool) else math.nan
-    except ValueError:
-        x = math.nan
-    if not math.isfinite(x) or x < 0:
-        raise CollectError(_MISSING.format(what))
-    return x
-
-
-def _opt(v) -> float:
-    """Zahl für die Zusatzinfos (Hashrate …): Fehlt sie, ist sie 0."""
-    try:
-        return _num(v)
-    except CollectError:
-        return 0.0
-
-
-def _dict(v) -> dict:
-    return v if isinstance(v, dict) else {}
-
-
-def _get(op, url: str, name: str, *, method="GET", body=None, headers=None, login: str = "", missing: str = ""):
-    """JSON holen und die üblichen Fehler in verständliche Sätze übersetzen."""
-    st, raw, _ = _request(op, url, method=method, body=body, headers=headers)
-    if st in (401, 403):
-        raise CollectError(login or f"{name} lehnt den Zugang ab – bitte neu eintragen")
-    if st == 404 and missing:
-        raise CollectError(missing)
-    if st == 429:
-        raise CollectError(f"{name} bremst gerade – nächster Versuch beim nächsten Abruf")
-    if st >= 500:
-        raise CollectError(f"{name} antwortet gerade nicht (HTTP {st})")
-    if st != 200:
-        raise CollectError(f"{name}-Abruf fehlgeschlagen (HTTP {st})")
-    if raw[:2] == b"\x1f\x8b":   # Kryptex schickt immer gepackt
-        try:
-            raw = zlib.decompressobj(31).decompress(raw, 3_000_000)
-        except zlib.error:
-            raise CollectError(f"{name}: Antwort ist beschädigt") from None
-    return _json(raw)
-
+from . import cognito, config, wallets
+from .agents import eur_to_usd
+from .fetch import _MISSING, CollectError, Refused, Result, _device_info, _device_list, _dict, _get, _json, _num, _opener, _opt, _request, _safe_devices
 
 def _secret(creds: dict, key: str, what: str, prefix: str = "") -> str:
     """Kopierter Schlüssel, Token oder Cookie: Anführungszeichen, „Bearer“ und „name=“ davor weglassen."""
@@ -255,7 +211,128 @@ def _proxybase(creds: dict):
     return bal, info
 
 
-# --- Eigene Nodes im Heimnetz: Storj und MystNodes ---------------------------
+_tokens: dict[tuple[str, ...], str] = {}
+
+
+def _session(key: tuple[str, ...], login, ask):
+    """Fragt mit dem Zugang der letzten Anmeldung und meldet sich erst neu an, wenn der Anbieter ihn nicht mehr annimmt."""
+    if token := _tokens.get(key):
+        try:
+            return ask(token)
+        except Refused:
+            del _tokens[key]
+    token = login()
+    got = ask(token)
+    _tokens[key] = token
+    return got
+
+
+# Kennung der Wipter-App beim Anmeldedienst. Sie steckt in jeder installierten App, ist also kein Geheimnis.
+_WIPTER_POOL, _WIPTER_APP = "us-west-2_ErAI4NHT1", "4isku1tmrioog84a88qkl7cnd4"
+
+
+def wipter(creds: dict):
+    """Wipter hat keine Webseite mit Kontostand. EarnWatch fragt darum dieselbe Stelle wie die App."""
+    email, password = (creds.get("email") or "").strip(), creds.get("password") or ""
+    if not email or not password:
+        raise CollectError("Bitte E-Mail und Passwort von Wipter eintragen")
+    d = _session(("wipter", email, password), lambda: cognito.login(_WIPTER_POOL, _WIPTER_APP, email, password, "Wipter"),
+                 lambda token: _get(_opener(), "https://ppc.api.wipter.com/api/web/v1/wipter/app/balance/pending", "Wipter", headers={"Authorization": f"Bearer {token}"}))
+    return _num(_dict(d).get("amount_in_cents")) / 100, {}
+
+
+# URnetwork zahlt seit Oktober 2026 in SN25 aus, dem Token des Bittensor-Netzes 25 (offizielle Schnittstelle, 1 SN25 = 1e9 rao).
+_UR = "https://api.bringyour.com"
+
+
+def _ur_login(email: str, password: str) -> str:
+    d = _dict(_get(_opener(), _UR + "/auth/login-with-password", "URnetwork", method="POST", body={"user_auth": email, "password": password}))
+    if d.get("verification_required"):
+        raise CollectError("Bitte erst deine E-Mail-Adresse bei URnetwork bestätigen, dann klappt die Anmeldung")
+    token = str(_dict(d.get("network")).get("by_jwt") or "")
+    if not token:
+        raise CollectError("Anmeldung fehlgeschlagen – E-Mail oder Passwort falsch")
+    return token
+
+
+def _ur_account(token: str) -> tuple[float, str]:
+    """Verdienst aller abgerechneten Wochen und die verbundene Wallet."""
+    def ask(path: str) -> dict:
+        d = _dict(_get(_opener(), _UR + path, "URnetwork", headers={"Authorization": f"Bearer {token}"},
+                       login="URnetwork nimmt den Zugang nicht an – bitte neu eintragen"))
+        if d.get("error"):
+            raise CollectError("URnetwork meldet einen Fehler – nächster Versuch beim nächsten Abruf")
+        return d
+    weeks = [_dict(e).get("amount_rao") for e in ask("/account/epochs?limit=104").get("epochs") or []]
+    return sum(_num(w, "Der Verdienst") for w in weeks if w is not None), str(_dict(ask("/sn/wallet").get("wallet")).get("coldkey_ss58") or "")
+
+
+def _urnetwork(creds: dict):
+    email, key, address, earned = (creds.get("email") or "").strip(), (creds.get("password") or "").strip(), (creds.get("address") or "").strip(), None
+    if not address:
+        if key.startswith("urn_"):   # API-Schlüssel: ohne Anmeldung
+            earned, address = _ur_account(key)
+        elif email and key:
+            earned, address = _session(("urnetwork", email, key), lambda: _ur_login(email, key), _ur_account)
+        else:
+            raise CollectError("Bitte E-Mail und Passwort eintragen – oder nur die Bittensor-Adresse deiner Auszahlungs-Wallet")
+    if address:   # verbundene Wallet: verdient minus schon ausgezahlt
+        if not wallets.ss58_key(address):
+            raise CollectError("Die Bittensor-Adresse stimmt nicht (beginnt mit 5, 48 Zeichen)")
+        d = _dict(_get(_opener(), f"{_UR}/sn/ledger/account?coldkey={address}&partial=true", "URnetwork"))
+        if d.get("unavailable_pools"):   # sonst sähe der fehlende Teil wie eine Auszahlung aus
+            raise CollectError("URnetwork rechnet gerade ab – nächster Versuch beim nächsten Abruf")
+        rows = [r for r in d.get("accounts") or [] if isinstance(r, dict)]
+        if rows:
+            return sum(max(0.0, _num(r.get("cumulative")) - _num(r.get("claimed"))) for r in rows) / 1e9, {}
+        if earned is None:
+            raise CollectError("URnetwork kennt diese Adresse noch nicht – ist sie dort als Auszahlungs-Wallet verbunden?")
+    return earned / 1e9, {}
+
+
+def _german(text: str) -> float:
+    """Abgeschriebene Zahl: „1.234.567“, „1.234,56“ oder „0.42“."""
+    t = re.sub(r"[^\d.,]", "", text or "")
+    if "," in t and "." in t:
+        t = t.replace("." if t.rfind(",") > t.rfind(".") else ",", "")
+    elif re.fullmatch(r"\d{1,3}(?:[.,]\d{3})+", t) and (t.count(".") + t.count(",") > 1 or not t.startswith("0")):
+        t = re.sub(r"[.,]", "", t)
+    return _opt(t.replace(",", "."))
+
+
+def _ebesucher(creds: dict):
+    """Offizielle Schnittstelle: Sie nennt den Verdienst je Stunde, aber keinen Kontostand – darum die Summe des Monats."""
+    user, key = (creds.get("user") or "").strip(), _secret(creds, "key", "Der API-Schlüssel")
+    if not user or ":" in user:
+        raise CollectError("Bitte deinen eBesucher-Benutzernamen eintragen (nicht die E-Mail)")
+    tz = ZoneInfo(config.TZ)
+    start = dt.datetime.now(tz).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    rows = _get(_opener(), f"https://www.ebesucher.de/api/visitor_exchange.json/account/earnings/{int(start.timestamp())}-{int(time.time())}", "eBesucher",
+                headers={"Authorization": "Basic " + base64.b64encode(f"{user}:{key}".encode()).decode()},
+                login="eBesucher lehnt den Zugang ab – stimmt der Benutzername, und ist die API dort eingeschaltet?")
+    if not isinstance(rows, list):
+        raise CollectError(_MISSING.format("Der Verdienst"))
+    days: dict[str, float] = {}
+    for r in rows:
+        r = _dict(r)
+        day = dt.datetime.fromtimestamp(_num(r.get("from"), "Der Zeitraum"), tz).date().isoformat()
+        days[day] = days.get(day, 0.0) + _num(r.get("value"), "Der Verdienst") + _opt(r.get("task_earnings"))
+    # Der Wert eines BTP schwankt und steht nur im Mitgliederbereich – darum aus den zwei abgeschriebenen Zahlen
+    points, euro = _german(creds.get("points") or ""), _german(creds.get("euro") or "")
+    return sum(days.values()), {}, {"history": days, "price_usd": eur_to_usd(euro / points) if points and euro else None}
+
+
+def _teneo(creds: dict):
+    token = _secret(creds, "token", "Das Token")
+    d = _dict(_get(_opener(), "https://gateway.teneo.pro/api/user/beacon", "Teneo", login="Das Token ist abgelaufen – bitte neu kopieren", headers={
+        "Authorization": f"Bearer {token}", "Origin": "https://hub.teneo.pro", "Referer": "https://hub.teneo.pro/"}))
+    info, on = {}, d.get("connectedNodes")
+    if isinstance(on, int) and not isinstance(on, bool):
+        info = {"online": on, "geraete": max(on, 1)}
+    return _num(d.get("fragments")), info
+
+
+# --- Eigene Nodes im Heimnetz: Storj, MystNodes und Sia -----------------------
 # Hier trägt man die Adresse selbst ein. Damit darüber niemand anderes erreicht wird: nur feste Pfade, nur IP-Adressen aus
 # dem Heimnetz und von Tailscale (nicht der EarnWatch-Server selbst, keine Internet-Adressen), keine Weiterleitungen.
 _HOME_NETS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "fd00::/8")]
@@ -278,12 +355,13 @@ def _home_base(raw: str, port: int) -> str:
     return f"http://[{ip}]:{p}" if ip.version == 6 else f"http://{ip}:{p}"
 
 
-def _home(url: str, name: str, *, method="GET", body=None, token: str = ""):
+def _home(url: str, name: str, *, method="GET", body=None, token: str = "", password: str = ""):
     op = urllib.request.OpenerDirector()   # nur einfaches HTTP, ohne Proxy
     for h in (urllib.request.HTTPHandler(), urllib.request.HTTPDefaultErrorHandler(), urllib.request.HTTPErrorProcessor(), _NoRedirect()):
         op.add_handler(h)
     try:
-        st, raw, _ = _request(op, url, method=method, body=body, headers={"Authorization": f"Bearer {token}"} if token else None, timeout=8)
+        head = f"Bearer {token}" if token else "Basic " + base64.b64encode(f":{password}".encode()).decode() if password else ""
+        st, raw, _ = _request(op, url, method=method, body=body, headers={"Authorization": head} if head else None, timeout=8)
     except CollectError:
         raise CollectError(f"{name} ist nicht erreichbar – läuft der Node, und stimmt die Adresse?") from None
     if st in (401, 403):
@@ -331,6 +409,17 @@ def _mysterium(creds: dict):
     if not n:
         raise CollectError("Der Mysterium-Node hat noch keine Identität – bitte erst dort fertig einrichten")
     return total, {}
+
+
+def _sia(creds: dict):
+    base, password = _home_base(creds.get("node") or "", 9980), creds.get("password") or ""
+    if not password:
+        raise CollectError("Bitte das Passwort der hostd-Oberfläche eintragen")
+    earned = _dict(_dict(_dict(_home(base + "/api/metrics", "hostd", password=password)).get("revenue")).get("earned"))
+    parts = [earned.get(k) for k in ("rpc", "storage", "ingress", "egress", "registryRead", "registryWrite")]
+    if all(p is None for p in parts):
+        raise CollectError(_MISSING.format("Der Verdienst"))
+    return sum(_num(p, "Der Verdienst") for p in parts if p is not None) / 1e24, {}
 
 
 # --- GPU -------------------------------------------------------------------
@@ -516,15 +605,32 @@ def _kryptex(coin: str, creds: dict):
 def _collector(pf: str, fn):
     def collect(creds: dict) -> Result:
         try:
-            bal, info = fn(creds)
+            bal, info, *more = fn(creds)
         except CollectError as e:
             return Result(pf, None, str(e))
-        return Result(pf, round(bal, 12), info=info)
+        return Result(pf, round(bal, 12), info=info, **(more[0] if more else {}))
     return collect
 
 
+def by_hand(meta: dict) -> dict:
+    """Angaben einer Plattform, solange man ihren Stand selbst einträgt, obwohl EarnWatch ihn auch abrufen könnte."""
+    return meta | {"manual": True} | meta["hand"]
+
+
+def in_use(meta: dict, has_login: bool) -> dict:
+    """Die Angaben, die gerade gelten: mit gespeichertem Zugang die für den Abruf, sonst die für das Eintragen von Hand."""
+    return by_hand(meta) if "hand" in meta and not has_login else meta
+
+
+def series(meta: dict) -> str:
+    """Kennung der Messreihe – steht als Währung bei jedem Messwert."""
+    return meta.get("series") or meta["unit"]
+
+
 def _auto(cat, name, short, color, unit, text, site, fn, fields, hint, **more) -> dict:
-    """Dienst mit Abruf. more: min_payout, coin (Kennung bei CoinGecko), gpu, howto, on_drop, lifetime …"""
+    """Dienst mit Abruf. more: min_payout, coin (Kennung bei CoinGecko), gpu, howto, on_drop, lifetime …
+    hand: Der Stand lässt sich auch eintragen – hier steht, was dann anders ist (z. B. die Einheit).
+    series: Kennung der Messreihe, wenn der Abruf etwas anderes misst als das, was man früher eingetragen hat."""
     return {"cat": cat, "name": name, "short": short, "color": color, "unit": unit, "usd": True if unit == "USD" else "price" if more.get("coin") else None,
             "on_drop": "payout", "min_payout": None, "text": text, "dashboard": site, "fn": fn, "fields": fields, "hint": hint} | more
 
@@ -536,6 +642,13 @@ def _hand(cat, name, short, color, unit, text, site, where: str = "", **more) ->
     hint = (f"Für {name} gibt es keine Schnittstelle zum Abrufen. Trag den Stand {where} ab und zu hier ein – EarnWatch rechnet "
             "daraus deine Einnahmen." + (" Steht dort ein Betrag in Euro, schreib € dahinter." if unit == "USD" else ""))
     return _auto(cat, name, short, color, unit, text, site, None, [field], hint, manual=True, **more)
+
+
+def _wallet(cat, name, short, color, unit, text, site, fn, label, sample, hint, coin, **more) -> dict:
+    """Belohnung landet in einer Wallet: Der Stand ist öffentlich, die Adresse reicht."""
+    return _auto(cat, name, short, color, unit, text, site, fn, [_text("address", label, sample)],
+                 f"{hint} Der Stand ist öffentlich, ein Passwort ist nicht nötig. Nimm am besten eine Wallet, auf der nur "
+                 "die Belohnungen ankommen: Alles, was dort eingeht, zählt als Einnahme.", **({"coin": coin, "hand": {}} | more))
 
 
 def _text(key: str, label: str, placeholder: str = "") -> dict:
@@ -607,8 +720,23 @@ SERVICES: dict[str, dict] = {
         "Geräte, das Guthaben zeigt ProxyBase erst nach der Anmeldung. EarnWatch meldet sich bei jedem Abruf an und wieder ab "
         "und zeigt auch, wie viele deiner Geräte online sind.", min_payout=0.2),
     "proxybasexyz": _hand("bandwidth", "ProxyBase Markets", "PX", "#1D4ED8", "USD", "Marktplatz für Bandbreite, bezahlt in USDC.", "https://proxybase.xyz/", min_payout=1.0),
-    "urnetwork": _hand("bandwidth", "URnetwork", "UR", "#0D9488", "USD", "Offenes VPN-Netz, bezahlt für geteilte Leitung.", "https://ur.io/"),
-    "sia": _hand("bandwidth", "Sia (hostd)", "SC", "#1EB854", "SC", "Vermietet freien Speicherplatz im Sia-Netz.", "https://sia.tech/", "aus der hostd-Oberfläche", coin="siacoin"),
+    "urnetwork": _auto(
+        "bandwidth", "URnetwork", "UR", "#0D9488", "SN25", "Offenes VPN-Netz, bezahlt für geteilte Leitung.",
+        "https://ur.io/app/account/earnings", _urnetwork,
+        [{"key": "email", "label": "E-Mail", "type": "email", "required": False},
+         {"key": "password", "label": "Passwort oder API-Schlüssel (urn_…)", "type": "password", "required": False},
+         {"key": "address", "label": "Oder nur: Bittensor-Adresse deiner Auszahlungs-Wallet", "type": "text", "required": False, "placeholder": "5…"}],
+        "Eins von beidem reicht: E-Mail und Passwort wie in der URnetwork-App, oder die Adresse der Wallet, die du dort für "
+        "Auszahlungen verbunden hast (öffentlich, ohne Passwort). Bei Google- oder Apple-Login vorher dort ein Passwort setzen. "
+        "URnetwork rechnet einmal pro Woche ab und bezahlt in SN25. Angezeigt wird, was noch nicht ausgezahlt ist.",
+        coin="mainframe-2", hand={"unit": "USD", "usd": True}),
+    "sia": _auto(
+        "bandwidth", "Sia (hostd)", "SC", "#1EB854", "SC", "Vermietet freien Speicherplatz im Sia-Netz.",
+        "https://sia.tech/", _sia, [_text("node", "IP-Adresse des Nodes", "192.168.1.50"), _pass("password", "Passwort der hostd-Oberfläche")],
+        "EarnWatch fragt deinen hostd direkt im Heimnetz (Port 9980), Adresse und Passwort bleiben bei dir. Der Port muss im "
+        "Heimnetz erreichbar sein, nicht nur auf dem Rechner selbst. Angezeigt wird alles, was dein Node bisher verdient hat – "
+        "ohne das Pfand, das in der Wallet liegt.",
+        coin="siacoin", lifetime=True, lifetime_text="Verdient insgesamt", series="SC verdient", hand={"lifetime": False, "series": "SC"}),
 
     # Browser-Erweiterungen, Apps und Geräte, die man selbst betreibt
     "theta": _auto(
@@ -618,13 +746,34 @@ SERVICES: dict[str, dict] = {
     "bytebenefit": _hand("apps", "Bytebenefit", "BB", "#F97316", "Coins", "App, die deine Leitung teilt und Coins gutschreibt.", "https://dashboard.bytebenefit.io/", min_payout=3.0),
     "dawn": _hand("apps", "Dawn Internet", "DW", "#FDBA12", "DAWN", "Browser-Erweiterung, die deine Verbindung als Node anmeldet.", "https://www.dawninternet.com/"),
     "deeper": _hand("apps", "Deeper Network", "DN", "#4F46E5", "DPR", "VPN-Kästchen für zu Hause, belohnt mit DPR.", "https://deeper.network/", "aus der Oberfläche deines Deeper-Geräts", coin="deeper-network"),
-    "ebesucher": _hand("apps", "eBesucher", "EB", "#65A30D", "USD", "Surfbar: Der Browser ruft nebenbei Webseiten auf.", "https://www.ebesucher.de/", min_payout=2.0),
-    "helium": _hand("apps", "Helium", "HE", "#474DFF", "HNT", "Hotspot für ein Funknetz, belohnt mit HNT.", "https://www.helium.com/", "aus deiner Helium-Wallet", coin="helium"),
-    "nodle": _hand("apps", "Nodle", "ND", "#1B8CF2", "NODL", "Handy-App, die Bluetooth-Geräte in der Nähe verbindet.", "https://www.nodle.com/", "aus der Nodle-App", coin="nodle-network"),
+    "ebesucher": _auto(
+        "apps", "eBesucher", "EB", "#65A30D", "BTP", "Surfbar: Der Browser ruft nebenbei Webseiten auf.", "https://www.ebesucher.de/", _ebesucher,
+        [_text("user", "Benutzername (nicht die E-Mail)"), _pass("key", "API-Schlüssel"),
+         {"key": "points", "label": "Dein BTP-Guthaben laut Webseite (freiwillig)", "type": "text", "required": False, "placeholder": "250.000"},
+         {"key": "euro", "label": "Gegenwert davon in Euro (freiwillig)", "type": "text", "required": False, "placeholder": "0,42"}],
+        "Die Schnittstelle von eBesucher nennt nur den Verdienst, keinen Kontostand. Angezeigt werden darum die BTP des laufenden "
+        "Monats, am Monatsersten beginnt es wieder bei 0. Was ein BTP wert ist, schwankt und steht nur bei eBesucher: Trägst du die "
+        "beiden freiwilligen Zahlen von dort ein, rechnet EarnWatch die BTP in Geld um.",
+        howto=["Bei ebesucher.de anmelden.", "Im Mitgliederbereich auf deinen Benutzernamen → „API“ gehen und die API einschalten.",
+               "Benutzername und API-Schlüssel hier eintragen."],
+        usd="price", on_drop="reset", hand={"unit": "USD", "usd": True, "on_drop": "payout", "min_payout": 2.0}),
+    "helium": _wallet("apps", "Helium", "HE", "#474DFF", "HNT", "Hotspot für ein Funknetz, belohnt mit HNT.", "https://www.helium.com/",
+                      partial(wallets.solana, "hntyVP6YFm1Hg25TN9WGLqM12b8TQmcknKrdu1oxWux"), "Adresse deiner Helium-Wallet (Solana)", "Solana-Adresse",
+                      "In der Helium-Wallet-App unter „Empfangen“. Belohnungen zählen, sobald du sie dort abgeholt hast.", "helium"),
+    "nodle": _wallet("apps", "Nodle", "ND", "#1B8CF2", "NODL", "Handy-App, die Bluetooth-Geräte in der Nähe verbindet.", "https://www.nodle.com/",
+                     wallets.nodle, "Adresse deiner Nodle-Wallet", "0x1234…abcd",
+                     "In der Nodle-App bei der Wallet unter „Empfangen“ (Netz ZKsync Era). Belohnungen zählen, sobald du sie abgeholt hast.", "nodle-network"),
     "passiveapp": _hand("apps", "PassiveApp", "PV", "#14B8A6", "USD", "App, die ungenutzte Internetleitung teilt.", "https://passiveapp.com/", min_payout=5.0),
-    "sentinel": _hand("apps", "Sentinel dVPN", "SE", "#0C6CC2", "P2P", "Eigener VPN-Node im Sentinel-Netz.", "https://sentinel.co/", "aus der Wallet deines Nodes", coin="sentinel"),
+    "sentinel": _wallet("apps", "Sentinel dVPN", "SE", "#0C6CC2", "P2P", "Eigener VPN-Node im Sentinel-Netz.", "https://sentinel.co/",
+                        wallets.sentinel, "Adresse deines Nodes", "sent1… oder sentnode1…", "Die Adresse zeigt dein Node beim Start an.", "sentinel"),
     "spide": _hand("apps", "Spide", "SP", "#E11D48", "USD", "App, die deine Leitung als Proxy teilt.", "https://spide.network/", min_payout=5.0),
-    "teneo": _hand("apps", "Teneo Protocol", "TE", "#7557F0", "USD", "Browser-Node, der öffentliche Daten sammelt.", "https://teneo.pro/"),
+    "teneo": _auto(
+        "apps", "Teneo Protocol", "TE", "#7557F0", "Fragmente", "Browser-Node, der öffentliche Daten sammelt.", "https://hub.teneo.pro/", _teneo,
+        [_pass("token", "Token aus dem Browser")],
+        "Teneo schreibt Fragmente gut, keinen festen Geldbetrag. Läuft das Token ab, meldet EarnWatch das – dann neu kopieren.",
+        howto=["Am PC bei hub.teneo.pro anmelden.", "F12 drücken → „Netzwerk“ → Seite mit F5 neu laden.",
+               "Den Eintrag „beacon“ anklicken und bei den Anfrage-Kopfzeilen den Wert von „Authorization“ kopieren."],
+        on_drop="reset", hand={"unit": "USD", "usd": True, "on_drop": "payout"}),
     "titan": _hand("apps", "Titan Network", "TI", "#6B7FA3", "USD", "Eigener Node, der Speicher und Leitung bereitstellt.", "https://titannet.io/"),
     "uprock": _hand("apps", "UpRock", "UP", "#EAB308", "UPT", "App, die deine Verbindung für KI-Abfragen nutzt.", "https://uprock.com/", "aus der UpRock-App", min_payout=250.0, coin="uprock"),
 
@@ -644,10 +793,18 @@ SERVICES: dict[str, dict] = {
         "https://clore.ai/my-servers", _clore, [_pass("key", "API-Schlüssel")],
         "Den Schlüssel findest du bei clore.ai in deinem Konto unter „API“. EarnWatch zeigt auch, wie viele GPUs vermietet sind.",
         min_payout=200.0, coin="clore-ai"),
-    "flux": _hand("gpu", "Flux", "FX", "#2B61D1", "FLUX", "Dezentrale Cloud: eigener Node, belohnt mit FLUX.", "https://home.runonflux.io/", "aus deiner Flux-Wallet", coin="zelcash"),
-    "golem": _hand("gpu", "Golem Network", "GO", "#3B45D6", "GLM", "Vermietet Rechenleistung gegen GLM.", "https://golem.network/", "aus der Wallet deines Nodes", coin="golem"),
-    "ionet": _hand("gpu", "io.net", "IO", "#94A3B8", "IO", "Bündelt Grafikkarten zu Rechenverbünden für KI.", "https://cloud.io.net/", coin="io"),
-    "nosana": _hand("gpu", "Nosana", "NS", "#22C55E", "NOS", "GPU-Node für KI-Aufgaben, belohnt mit NOS.", "https://nosana.com/", "aus der Wallet deines Nodes", coin="nosana"),
+    "flux": _wallet("gpu", "Flux", "FX", "#2B61D1", "FLUX", "Dezentrale Cloud: eigener Node, belohnt mit FLUX.", "https://home.runonflux.io/",
+                    wallets.flux, "Flux-Adresse deines Nodes", "t1…",
+                    "Die Adresse, auf der das Pfand deines Nodes liegt. Das Pfand selbst rechnet EarnWatch heraus.", "zelcash",
+                    series="FLUX ohne Pfand", hand={"series": "FLUX"}),
+    "golem": _wallet("gpu", "Golem Network", "GO", "#3B45D6", "GLM", "Vermietet Rechenleistung gegen GLM.", "https://golem.network/",
+                     wallets.golem, "Adresse der Wallet deines Nodes", "0x1234…abcd", "Golem bezahlt im Netz Polygon, dort liest EarnWatch den Stand.", "golem"),
+    "ionet": _wallet("gpu", "io.net", "IO", "#94A3B8", "IO", "Bündelt Grafikkarten zu Rechenverbünden für KI.", "https://cloud.io.net/",
+                     partial(wallets.solana, "BZLbGTNCSFfoth2GYDtwr7e4imWzpR5jqcUuGEwr646K"), "Adresse deiner Solana-Wallet", "Solana-Adresse",
+                     "Die Wallet, die du bei io.net für Auszahlungen hinterlegt hast. IO zählen, sobald sie dort angekommen sind.", "io"),
+    "nosana": _wallet("gpu", "Nosana", "NS", "#22C55E", "NOS", "GPU-Node für KI-Aufgaben, belohnt mit NOS.", "https://nosana.com/",
+                      partial(wallets.solana, "nosXBVoaCTtYdLvKY6Csb4AC8JCdQKKAaWYtx2ZMoo7"), "Adresse der Wallet deines Nodes", "Solana-Adresse",
+                      "Die Adresse zeigt dein Nosana-Node beim Start an.", "nosana"),
 
     # Crypto-Mining
     "supportxmr": _auto(
@@ -676,8 +833,8 @@ SERVICES: dict[str, dict] = {
         "https://pearl.herominers.com/", partial(_herominers, "pearl", r"[A-Za-z0-9:]{20,120}", "Bitte deine Pearl-Adresse eintragen", None),
         [_text("address", "Pearl-Adresse", "")], "Nur deine Pearl-Adresse – die Pool-Daten sind öffentlich, kein Passwort nötig.", min_payout=1.0, coin="pearl-2", gpu=True),
     "kryptexxmr": _pool("xmr", "Monero", "XM", "#FF7F32", "XMR", "monero", False, "4…"),
-    "kryptexxtmrx": _pool("xtm-rx", "Tari RandomX", "TX", "#C08BFF", "XTM", "minotari-tari", False, "12…"),
-    "kryptexxtmc29": _pool("xtm-c29", "Tari Cuckaroo29", "TC", "#9333EA", "XTM", "minotari-tari", True, "12…"),
+    "kryptexxtmrx": _pool("xtm-rx", "Tari RandomX", "TX", "#C08BFF", "XTM", "minotari", False, "12…"),
+    "kryptexxtmc29": _pool("xtm-c29", "Tari Cuckaroo29", "TC", "#9333EA", "XTM", "minotari", True, "12…"),
     "kryptexetc": _pool("etc", "Ethereum Classic", "EC", "#3AB83A", "ETC", "ethereum-classic", True, "0x1234…abcd"),
     "kryptexrvn": _pool("rvn", "Ravencoin", "RV", "#5B6BD6", "RVN", "ravencoin", True, "R…"),
     "kryptexerg": _pool("erg", "Ergo", "ER", "#FF5E18", "ERG", "ergo", True, "9…"),

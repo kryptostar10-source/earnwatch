@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from . import config, db, forecast
 from .collectors import PLATFORMS
+from .services import by_hand, in_use, series
 
 try:
     TZ = ZoneInfo(config.TZ)
@@ -37,9 +38,9 @@ def _info(raw: str | None) -> dict:
         return {}
 
 
-def usd_factor(pf: str, price: str | None) -> float | None:
+def usd_factor(meta: dict, price: str | None) -> float | None:
     """Umrechnung Einheit -> USD (None = kein Geldwert, z. B. Grass-Punkte)."""
-    mode = PLATFORMS[pf]["usd"]
+    mode = meta["usd"]
     if mode is True:
         return 1.0
     if mode == "price":
@@ -149,15 +150,41 @@ def balance_history(platforms: list[dict], by_pf: dict, stand: dict, imported: d
     return list(zip(days, total))
 
 
+def _converted(value: float, kind: str, pf: str, now: dict, price: str | None) -> float | None:
+    """Messwert in der Einheit, die gerade gilt. Früher von Hand Eingetragenes kann in einer anderen stehen (Dollar statt Coins)."""
+    if kind == series(now):
+        return value
+    auto, hand = PLATFORMS[pf], by_hand(PLATFORMS[pf])
+    then = hand if kind == series(hand) else auto
+    if then["unit"] == now["unit"]:
+        return value
+    a, b = usd_factor(then, price), usd_factor(now, price)
+    return value * a / b if a and b else None   # ohne Kurs lässt sich der Wert nicht vergleichen
+
+
 def compute(view: str = "day", period: str = "week") -> dict:
     rows = db.snapshots()
     hidden = db.hidden_platforms()   # ausgeblendete Plattformen tauchen nirgends auf
     prices, raw_infos, expiry = db.settings_with("price_"), db.settings_with("info_"), db.settings_with("cred_exp_")
-    factors = {pf: usd_factor(pf, prices.get(pf)) for pf in PLATFORMS}
+    configured, added = db.configured_platforms(), db.added_platforms()
+    have = {r["platform"] for r in rows}
+    metas = {pf: in_use(m, pf in configured or pf not in have) for pf, m in PLATFORMS.items()}
+    factors = {pf: usd_factor(m, prices.get(pf)) for pf, m in metas.items()}
     by_pf: dict[str, list] = defaultdict(list)
+    kinds: dict[str, str] = {}
+    breaks = set()   # hier beginnt eine neue Messreihe (von Hand → automatisch): Der Sprung ist weder Einnahme noch Auszahlung
     for r in rows:
-        if r["platform"] not in hidden:
-            by_pf[r["platform"]].append((r["ts"], r["balance"]))
+        pf, value = r["platform"], r["balance"]
+        if pf in hidden:
+            continue
+        if "hand" in metas.get(pf, {}):
+            value = _converted(value, r["currency"], pf, metas[pf], prices.get(pf))
+            if value is None:
+                continue
+            if kinds.setdefault(pf, r["currency"]) != r["currency"]:
+                breaks.add((pf, r["ts"]))
+                kinds[pf] = r["currency"]
+        by_pf[pf].append((r["ts"], value))
 
     clock = dt.datetime.now(TZ)
     today = clock.date()
@@ -167,7 +194,7 @@ def compute(view: str = "day", period: str = "week") -> dict:
     stand: dict[str, dict[dt.date, float]] = {}   # letzter Kontostand jedes Tages (für den Guthaben-Verlauf)
     first_day = None
     for pf, pts in by_pf.items():
-        meta = PLATFORMS.get(pf, {})
+        meta = metas.get(pf, {})
         on_drop = meta.get("on_drop", "payout")
         min_pay = _threshold(meta, infos.get(pf, {}))
         least = min(0.5, min_pay / 2) if min_pay and meta.get("usd") is not True else 0.5
@@ -176,7 +203,9 @@ def compute(view: str = "day", period: str = "week") -> dict:
         last_pay = None   # letzte erkannte Auszahlung dieser Plattform (für Rücksprünge)
         for (t0, b0), (t1, b1) in zip(pts, pts[1:]):
             delta, day = b1 - b0, day_of(t1)
-            if delta >= 0:
+            if (pf, t1) in breaks:
+                last_pay = None
+            elif delta >= 0:
                 if last_pay and _is_reversal(last_pay, b0, t1, b1, least):
                     # Stand springt zurück auf den Wert vor der „Auszahlung“ (z. B. Auszahlung erst in Bearbeitung,
                     # abgelehnt oder kurz falscher Wert vom Anbieter) → war keine Auszahlung, Rücksprung ist kein Verdienst.
@@ -209,6 +238,8 @@ def compute(view: str = "day", period: str = "week") -> dict:
     # gilt der größere Wert (unser erster Tag ist ja nur teilweise gemessen).
     imported = db.imported_history()
     for pf, days in imported.items():
+        if metas.get(pf, {}).get("manual"):   # Zugang gelöscht: Die Tageswerte vom Anbieter stehen in dessen Einheit
+            continue
         pts = by_pf.get(pf, [])
         first = day_of(pts[0][0]) if pts else today + dt.timedelta(days=1)
         d = daily.setdefault(pf, defaultdict(float))
@@ -260,13 +291,12 @@ def compute(view: str = "day", period: str = "week") -> dict:
     elapsed = {"today": 1, "week": today.weekday() + 1, "month": today.day,
                "year": today.timetuple().tm_yday}
 
-    configured, added = db.configured_platforms(), db.added_platforms()
     frac = (clock.hour * 60 + clock.minute) / 1440   # so viel vom heutigen Tag ist vorbei
     runs = db.last_runs()
     platforms = []
     totals = {k: 0.0 for k in ("balance", "today", "week", "month", "year", "all", "forecast", "paid_out",
                                "prev_today", "prev_week", "prev_month", "prev_year")}
-    for pf, meta in PLATFORMS.items():
+    for pf, meta in metas.items():
         pts = by_pf.get(pf, [])
         if pf in hidden or not (pts or pf in added or pf in configured):   # nur was hinzugefügt wurde
             continue
@@ -279,7 +309,7 @@ def compute(view: str = "day", period: str = "week") -> dict:
             "dashboard": meta["dashboard"],
             "configured": pf in configured or (meta.get("fallback_creds") in configured and bool(pts))
                           or (bool(meta.get("manual")) and bool(pts)),
-            "manual": bool(meta.get("manual")),
+            "manual": bool(meta.get("manual")), "can_auto": bool(meta.get("manual")) and "hand" in meta,
             "balance": bal, "last_ts": pts[-1][0] if pts else None,
             "fac": fac, "run": runs.get(pf), "lifetime": bool(meta.get("lifetime")), "min_payout": min_pay or None,
             "lifetime_text": meta.get("lifetime_text", "An JumpTask gesendet"), "info": info,

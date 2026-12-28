@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% from "_devices.html" import devchip %}
 {% from "_heat.html" import heatcard %}
-{% from "_setup.html" import setupform, setuphelp %}
+{% from "_setup.html" import handform, setupform, setuphelp %}
 {% block title %}{{ p.name }} · EarnWatch{% endblock %}
 {% block content %}
 {% set plabels = {'today':'Heute','week':'Woche','month':'Monat','year':'Jahr'} %}
@@ -51,14 +51,23 @@
   </div>
 </header>
 
-{% if p.run and not p.run.ok and p.configured %}<div class="flash err" role="status">Letzter Abruf fehlgeschlagen: {{ p.run.message }}</div>{% endif %}
+{% if p.run and not p.run.ok and p.configured %}<div class="flash err" role="status">Letzter Abruf fehlgeschlagen: {{ p.run.message }}{% if not status.mirror %} · <a href="/settings#{{ p.id }}">Zugang prüfen</a>{% endif %}</div>{% endif %}
+
+{% if p.can_auto and not status.mirror %}
+<section class="card sm setcard" id="auto">
+  <div class="cardhead"><h2>Automatisch abrufen</h2><span class="pill ok">neu</span></div>
+  <p class="muted small">EarnWatch kann den Stand von {{ p.name }} jetzt selbst holen. Danach musst du nichts mehr eintragen.</p>
+  {{ setupform(p.id, meta, false, csrf, 'page') }}
+  {{ setuphelp(meta) }}
+</section>
+{% endif %}
 
 {% if fresh %}{# gerade hinzugefügt: erst einrichten, Diagramme gibt es danach #}
 <div class="grid2 freshgrid">
 <section class="card sm setcard freshcard">
   <h2>{{ 'Ersten Stand eintragen' if p.manual else p.name ~ ' einrichten' }}</h2>
   {% if status.mirror %}<p class="muted">Das ist ein Nur-Lese-Spiegel – Zugänge bitte im Original eintragen.</p>
-  {% else %}{{ setupform(p.id, meta, p.configured, csrf, 'detail' if p.manual else 'page') }}{% endif %}
+  {% else %}{{ setupform(p.id, meta, p.configured, csrf, 'detail' if p.manual else 'page') }}{% if byhand %}{{ handform(p.id, byhand, csrf, 'detail') }}{% endif %}{% endif %}
 </section>
 <section class="card sm setcard freshinfo">
   <h2>{{ 'So geht es' if meta.howto else 'Gut zu wissen' }}</h2>
@@ -305,7 +314,7 @@
     <input id="m-{{ p.id }}" name="balance" inputmode="decimal" placeholder="Stand in {{ '$' if p.unit == 'USD' else p.unit }}" required>
     <button class="btn sm">Eintragen</button>
   </form>
-  <p class="hint">{{ meta.hint }}</p>
+  <p class="small muted">{{ 'EarnWatch rechnet aus deinen Eingaben die Einnahmen aus.' if p.can_auto else meta.hint }}</p>
 </section>
 {% elif not p.configured %}
 <section class="card sm empty-state"><p>{{ p.name }} ist noch nicht eingerichtet. <a href="/settings#{{ p.id }}">Jetzt in den Einstellungen eintragen</a>.</p></section>

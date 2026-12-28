@@ -10,10 +10,12 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import logging
+import math
 import ssl
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from dataclasses import dataclass, field
 
 log = logging.getLogger("earnwatch.collect")
@@ -40,6 +42,10 @@ class Result:
 
 class CollectError(Exception):
     pass
+
+
+class Refused(CollectError):
+    """Der Anbieter nimmt den Zugang nicht (mehr) an."""
 
 
 class _SafeRedirect(urllib.request.HTTPRedirectHandler):
@@ -77,7 +83,7 @@ def _request(opener, url: str, *, method="GET", body: dict | None = None, header
     data = None
     if body is not None:
         data = json.dumps(body).encode()
-        hdrs["Content-Type"] = "application/json"
+        hdrs.setdefault("Content-Type", "application/json")
     req = urllib.request.Request(url, data=data, headers=hdrs, method=method)
     try:
         with opener.open(req, timeout=timeout) as resp:
@@ -98,6 +104,53 @@ def _json(raw: bytes) -> dict:
         return json.loads(raw)
     except ValueError:
         raise CollectError("Antwort ist kein JSON – hat der Anbieter seine API geändert?") from None
+
+
+_MISSING = "{} fehlt in der Antwort – hat der Anbieter etwas geändert?"
+
+
+def _num(v, what: str = "Der Kontostand") -> float:
+    """Zahl aus einer Antwort. Fehlt sie oder ist sie unsinnig, gibt es einen Fehler – nie stillschweigend eine 0."""
+    try:
+        x = float(str(v).replace("$", "").replace(",", "").strip()) if not isinstance(v, bool) else math.nan
+    except ValueError:
+        x = math.nan
+    if not math.isfinite(x) or x < 0:
+        raise CollectError(_MISSING.format(what))
+    return x
+
+
+def _opt(v) -> float:
+    """Zahl für die Zusatzinfos (Hashrate …): Fehlt sie, ist sie 0."""
+    try:
+        return _num(v)
+    except CollectError:
+        return 0.0
+
+
+def _dict(v) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
+def _get(op, url: str, name: str, *, method="GET", body=None, headers=None, login: str = "", missing: str = ""):
+    """JSON holen und die üblichen Fehler in verständliche Sätze übersetzen."""
+    st, raw, _ = _request(op, url, method=method, body=body, headers=headers)
+    if st in (401, 403):
+        raise Refused(login or f"{name} lehnt den Zugang ab – bitte neu eintragen")
+    if st == 404 and missing:
+        raise CollectError(missing)
+    if st == 429:
+        raise CollectError(f"{name} bremst gerade – nächster Versuch beim nächsten Abruf")
+    if st >= 500:
+        raise CollectError(f"{name} antwortet gerade nicht (HTTP {st})")
+    if st != 200:
+        raise CollectError(f"{name}-Abruf fehlgeschlagen (HTTP {st})")
+    if raw[:2] == b"\x1f\x8b":   # Kryptex schickt immer gepackt
+        try:
+            raw = zlib.decompressobj(31).decompress(raw, 3_000_000)
+        except zlib.error:
+            raise CollectError(f"{name}: Antwort ist beschädigt") from None
+    return _json(raw)
 
 
 def _cookie(name: str, value: str, domain: str) -> http.cookiejar.Cookie:

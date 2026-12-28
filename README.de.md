@@ -35,7 +35,7 @@ Heute / Woche / Monat / Jahr, live mitlaufendes Guthaben, gestapeltes Tagesdiagr
 Auszahlungen werden automatisch erkannt. Die Prognose sagt, wo der Monat landet und wann die nächste Auszahlung kommt.
 
 **🧩 63 Plattformen zur Auswahl**<br>
-Aussuchen, Häkchen setzen, fertig – mit Suche und vier Gruppen. 41 liest EarnWatch selbst ab, bei den übrigen trägst
+Aussuchen, Häkchen setzen, fertig – mit Suche und vier Gruppen. 54 liest EarnWatch selbst ab, bei den übrigen trägst
 du den Stand ein.
 
 **⛏️ Mining und GPU**<br>
@@ -95,7 +95,7 @@ Nur-Lese-Spiegel für einen zweiten Server, nächtliche Backups.
 
 ## Unterstützte Plattformen
 
-**Diese 42 liest EarnWatch selbst ab:**
+**Diese 54 liest EarnWatch selbst ab:**
 
 | | Plattform | Was EarnWatch braucht |
 |---|---|---|
@@ -107,25 +107,27 @@ Nur-Lese-Spiegel für einen zweiten Server, nächtliche Backups.
 | 🌐 | **Traffmonetizer** | `authToken` aus dem Browser |
 | 🌐 | **PacketStream** | Browser-Cookie `auth` |
 | 🌐 | **ProxyRack** | API-Schlüssel |
+| 🌐 | **URnetwork** | E-Mail + Passwort, API-Schlüssel oder Wallet-Adresse |
 | 🌐 | **Storj** | IP-Adresse deines Nodes |
-| 🌐 | **MystNodes** | IP-Adresse und Passwort deines Nodes |
+| 🌐 | **MystNodes**, **Sia** (hostd) | IP-Adresse und Passwort deines Nodes |
 | 🌐 | **Anyone Protocol** | Fingerabdruck des Relays |
-| 🧩 | **Grass** | Token aus dem Browser |
+| 🧩 | **Wipter** | E-Mail + Passwort |
+| 🧩 | **eBesucher** | Benutzername + API-Schlüssel |
+| 🧩 | **Grass**, **Teneo Protocol** | Token aus dem Browser |
 | 🧩 | **Bytelixir** | Browser-Cookie `remember_web_…` |
-| 🧩 | **Theta Edge Node** | Nur Wallet-Adresse |
+| 🧩 | **Theta Edge Node**, **Helium**, **Nodle**, **Sentinel dVPN** | Nur Wallet-Adresse |
 | 🎮 | **Vast.ai**, **Clore.ai** | API-Schlüssel |
 | 🎮 | **Salad** | Browser-Cookie `auth` |
+| 🎮 | **Flux**, **Golem Network**, **io.net**, **Nosana** | Nur Wallet-Adresse |
 | ⛏️ | **Duino-Coin** | Nur Benutzername |
 | ⛏️ | **unMineable** | Coin + Wallet-Adresse |
 | ⛏️ | **DigiByte** (HMPool), **SupportXMR**, **XMRig** (MoneroOcean), **OCEAN**, **2Miners** (Ethereum Classic), **HeroMiners** (Kaspa), **SRBMiner** (Pearl) | Nur Wallet-Adresse |
 | ⛏️ | **Kryptex** mit zwölf Pools: Monero, Tari (RandomX und Cuckaroo29), Ethereum Classic, Ravencoin, Ergo, Conflux, Nexa, Pearl, Quai, Quantus, Xelis | Nur Wallet-Adresse |
 
-**Bei diesen 21 trägst du den Stand selbst ein**, weil es keine brauchbare Schnittstelle gibt:
+**Bei diesen 9 trägst du den Stand selbst ein**, weil es keine brauchbare Schnittstelle gibt:
 
-- 🌐 ProxyLite, ProxyBase Markets, URnetwork, Sia (hostd)
-- 🧩 Wipter, Bytebenefit, Dawn Internet, Deeper Network, eBesucher, Helium, Nodle, PassiveApp, Sentinel dVPN, Spide,
-  Teneo Protocol, Titan Network, UpRock
-- 🎮 Flux, Golem Network, io.net, Nosana
+- 🌐 ProxyLite, ProxyBase Markets
+- 🧩 Bytebenefit, Dawn Internet, Deeper Network, PassiveApp, Spide, Titan Network, UpRock
 
 🌐 = Bandwidth Sharing · 🧩 = Browser, Apps & Nodes · 🎮 = GPU-Leistung · ⛏️ = Crypto-Mining
 
@@ -305,18 +307,39 @@ das, dann kopierst du den Wert neu.
 </details>
 
 <details>
-<summary><b>Storj, MystNodes</b> – dein eigener Node im Heimnetz</summary>
+<summary><b>Storj, MystNodes, Sia</b> – dein eigener Node im Heimnetz</summary>
 
-EarnWatch fragt deinen Node direkt, ohne Umweg über das Internet: **Storj** auf Port 14002, **MystNodes** auf Port 4449.
+EarnWatch fragt deinen Node direkt, ohne Umweg über das Internet: **Storj** auf Port 14002, **MystNodes** auf Port 4449,
+**Sia** (hostd) auf Port 9980.
 Trag die IP-Adresse des Geräts ein, auf dem der Node läuft, zum Beispiel `192.168.1.50`. Läuft er in Docker, muss der
 Port freigegeben sein (`-p 14002:14002`). Erlaubt sind nur Adressen aus dem Heimnetz und von Tailscale.
 </details>
 
 <details>
+<summary><b>Wipter, URnetwork, eBesucher</b></summary>
+
+- **Wipter:** E-Mail und Passwort wie in der Wipter-App.
+- **URnetwork:** E-Mail und Passwort wie in der App. Oder nur die Bittensor-Adresse der Wallet, die du dort für Auszahlungen
+  verbunden hast. URnetwork rechnet einmal pro Woche ab und bezahlt in SN25.
+- **eBesucher:** im Mitgliederbereich unter Benutzername → **API** die Schnittstelle einschalten, dann Benutzername und
+  API-Schlüssel eintragen. eBesucher nennt darüber nur den Verdienst, keinen Kontostand. EarnWatch zeigt darum die BTP des
+  laufenden Monats.
+</details>
+
+<details>
+<summary><b>Helium, Nosana, Golem und andere</b> – nur die Wallet-Adresse</summary>
+
+Bei Helium, Nodle, Sentinel, Flux, Golem, io.net und Nosana landet die Belohnung in deiner Wallet. Ihr Stand ist öffentlich,
+darum reicht die Adresse. Nimm am besten eine Wallet, auf der nur die Belohnungen ankommen: Alles, was dort eingeht, zählt als
+Einnahme. Trag nie den privaten Schlüssel oder die Wiederherstellungswörter ein – EarnWatch braucht sie nicht.
+</details>
+
+<details>
 <summary><b>Plattformen von Hand</b> und <b>Duino-Coin</b></summary>
 
-- **Von Hand** (Wipter, Teneo, Helium …): Den Kontostand trägst du auf der Übersicht oder auf der Seite der Plattform
-  selbst ein. Bei Dollar-Plattformen geht auch ein Betrag in Euro, wenn du **€** dahinter schreibst.
+- **Von Hand** (ProxyLite, UpRock, Titan …): Den Kontostand trägst du auf der Übersicht oder auf der Seite der Plattform
+  selbst ein. Bei Dollar-Plattformen geht auch ein Betrag in Euro, wenn du **€** dahinter schreibst. Das geht auch bei
+  Plattformen wie Wipter oder Helium, solange du dort keinen Zugang gespeichert hast.
 - **Duino-Coin** braucht nur deinen **Benutzernamen** – die Kontostände sind öffentlich. EarnWatch zeigt auch
   deine Miner (z. B. ESP32) mit Hashrate.
 </details>
@@ -688,7 +711,7 @@ EarnWatch ist von Grund auf auf Sicherheit gebaut:
 | **Erreichbarkeit** | Eigene IP im Heimnetz, nur **HTTPS**, nur aus privaten Netzen. Von unterwegs nur über Tailscale – nie offen im Internet |
 | **Login** | Passwort-Hash mit scrypt, Sperre nach 5 Fehlversuchen (pro IP **und** pro Benutzer), optional **2FA** oder **Passkey/Face ID** |
 | **Zugangsdaten** | Verschlüsselt gespeichert, werden **nie** wieder angezeigt oder ins Log geschrieben |
-| **Abrufe** | Nur feste HTTPS-Adressen der Anbieter, Weiterleitungen zu fremden Servern sind gesperrt. Eigene Nodes (Storj, MystNodes) nur über IP-Adressen aus dem Heimnetz oder von Tailscale |
+| **Abrufe** | Nur feste HTTPS-Adressen der Anbieter, Weiterleitungen zu fremden Servern sind gesperrt. Eigene Nodes (Storj, MystNodes, Sia) nur über IP-Adressen aus dem Heimnetz oder von Tailscale |
 | **Web-Schutz** | Jedes Formular braucht einen geheimen Schlüssel (CSRF) und wird auf Herkunft geprüft. Strenge CSP: JavaScript **nur aus den mitgelieferten EarnWatch-Dateien** – nichts Fremdes, nichts direkt in der Seite |
 | **Container** | EarnWatch läuft ohne Root-Rechte, mit schreibgeschütztem Dateisystem und **ohne Zugriff auf Docker** |
 | **Schadsoftware** | Der EarnWatch-Prozess kann nach dem Start **keine anderen Programme ausführen** (Kernel-Sperre), im Image gibt es keine Shell und keine Paketverwaltung. Pakete werden nur mit passender Prüfsumme eingebaut; Code und Images werden bei jeder Änderung und wöchentlich auf Viren und bekannte Lücken geprüft |

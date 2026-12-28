@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 
 from .fetch import CollectError, Result, _cookie, _device_info, _device_list, _json, _opener, _request, _safe_devices
-from .services import SERVICES
+from .services import SERVICES, _collector, wipter
 
 log = logging.getLogger("earnwatch.collect")
 
@@ -1064,11 +1064,13 @@ PLATFORMS = {
     "wipter": {
         "cat": "apps", "text": "App, die ungenutzte Internetleitung teilt.",
         "name": "Wipter", "color": "#FACC15", "short": "WI", "unit": "USD", "usd": True, "on_drop": "payout",
-        "collect": None, "manual": True, "dashboard": "https://wipter.com/", "min_payout": None,
+        "collect": _collector("wipter", wipter), "hand": {}, "dashboard": "https://wipter.com/", "min_payout": 20.0,
         "fields": [
-            {"key": "balance", "label": "Aktueller Kontostand in $", "type": "text", "required": True},
+            {"key": "email", "label": "E-Mail", "type": "email", "required": True},
+            {"key": "password", "label": "Passwort", "type": "password", "required": True},
         ],
-        "hint": "Wipter hat keine Schnittstelle zum Abrufen. Trag den Kontostand von wipter.com hier ab und zu ein – EarnWatch rechnet daraus deine Einnahmen.",
+        "hint": "Gleiche Daten wie in der Wipter-App. Angezeigt wird derselbe Betrag wie dort auf der Startseite. "
+                "Wipter bietet dafür keine offizielle Schnittstelle an – ändert Wipter etwas, meldet EarnWatch das.",
     },
     # die 50 weiteren aus services.py – alle Plattformen erscheinen erst, wenn man sie hinzufügt (siehe db.shown_platforms)
     **SERVICES,
