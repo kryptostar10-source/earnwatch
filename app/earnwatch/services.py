@@ -23,7 +23,7 @@ from zoneinfo import ZoneInfo
 
 from . import cognito, config, wallets
 from .agents import eur_to_usd
-from .fetch import _MISSING, CollectError, Result, _device_info, _device_list, _dict, _get, _json, _num, _opener, _opt, _request, _safe_devices
+from .fetch import _MISSING, CollectError, Refused, Result, _device_info, _device_list, _dict, _get, _json, _num, _opener, _opt, _request, _safe_devices
 
 def _secret(creds: dict, key: str, what: str, prefix: str = "") -> str:
     """Kopierter Schlüssel, Token oder Cookie: Anführungszeichen, „Bearer“ und „name=“ davor weglassen."""
@@ -211,9 +211,24 @@ def _proxybase(creds: dict):
     return bal, info
 
 
+_tokens: dict[tuple[str, ...], str] = {}
+
+
+def _session(key: tuple[str, ...], login, ask):
+    """Fragt mit dem Zugang der letzten Anmeldung und meldet sich erst neu an, wenn der Anbieter ihn nicht mehr annimmt."""
+    if token := _tokens.get(key):
+        try:
+            return ask(token)
+        except Refused:
+            del _tokens[key]
+    token = login()
+    got = ask(token)
+    _tokens[key] = token
+    return got
+
+
 # Kennung der Wipter-App beim Anmeldedienst. Sie steckt in jeder installierten App, ist also kein Geheimnis.
 _WIPTER_POOL, _WIPTER_APP = "us-west-2_ErAI4NHT1", "4isku1tmrioog84a88qkl7cnd4"
-_wipter_tokens: dict[tuple[str, str], str] = {}   # je Zugang; gilt etwa einen Tag – so ist nicht bei jedem Abruf eine neue Anmeldung nötig
 
 
 def wipter(creds: dict):
@@ -221,49 +236,50 @@ def wipter(creds: dict):
     email, password = (creds.get("email") or "").strip(), creds.get("password") or ""
     if not email or not password:
         raise CollectError("Bitte E-Mail und Passwort von Wipter eintragen")
-    key, op = (email, password), _opener()
-
-    def ask(token: str):
-        return _request(op, "https://ppc.api.wipter.com/api/web/v1/wipter/app/balance/pending", headers={"Authorization": f"Bearer {token}"})[:2]
-
-    token = _wipter_tokens.pop(key, "")
-    st, raw = ask(token) if token else (401, b"")
-    if st in (401, 403):
-        token = cognito.login(_WIPTER_POOL, _WIPTER_APP, email, password, "Wipter")
-        st, raw = ask(token)
-    if st != 200:
-        raise CollectError(f"Wipter-Abruf fehlgeschlagen (HTTP {st})")
-    _wipter_tokens[key] = token
-    return _num(_dict(_json(raw)).get("amount_in_cents")) / 100, {}
+    d = _session(("wipter", email, password), lambda: cognito.login(_WIPTER_POOL, _WIPTER_APP, email, password, "Wipter"),
+                 lambda token: _get(_opener(), "https://ppc.api.wipter.com/api/web/v1/wipter/app/balance/pending", "Wipter", headers={"Authorization": f"Bearer {token}"}))
+    return _num(_dict(d).get("amount_in_cents")) / 100, {}
 
 
 # URnetwork zahlt seit Oktober 2026 in SN25 aus, dem Token des Bittensor-Netzes 25 (offizielle Schnittstelle, 1 SN25 = 1e9 rao).
 _UR = "https://api.bringyour.com"
 
 
-def _urnetwork(creds: dict):
-    op, address, earned = _opener(), (creds.get("address") or "").strip(), None
-    if not address:
-        email, key = (creds.get("email") or "").strip(), (creds.get("password") or "").strip()
-        if not key.startswith("urn_"):   # API-Schlüssel gehen direkt, sonst wie in der App anmelden
-            if not email or not key:
-                raise CollectError("Bitte E-Mail und Passwort eintragen – oder nur die Bittensor-Adresse deiner Auszahlungs-Wallet")
-            d = _dict(_get(op, _UR + "/auth/login-with-password", "URnetwork", method="POST", body={"user_auth": email, "password": key}))
-            if d.get("verification_required"):
-                raise CollectError("Bitte erst deine E-Mail-Adresse bei URnetwork bestätigen, dann klappt die Anmeldung")
-            key = str(_dict(d.get("network")).get("by_jwt") or "")
-            if not key:
-                raise CollectError("Anmeldung fehlgeschlagen – E-Mail oder Passwort falsch")
-        head = {"Authorization": f"Bearer {key}"}
-        d = _dict(_get(op, _UR + "/account/epochs?limit=104", "URnetwork", headers=head, login="URnetwork nimmt den Zugang nicht an – bitte neu eintragen"))
+def _ur_login(email: str, password: str) -> str:
+    d = _dict(_get(_opener(), _UR + "/auth/login-with-password", "URnetwork", method="POST", body={"user_auth": email, "password": password}))
+    if d.get("verification_required"):
+        raise CollectError("Bitte erst deine E-Mail-Adresse bei URnetwork bestätigen, dann klappt die Anmeldung")
+    token = str(_dict(d.get("network")).get("by_jwt") or "")
+    if not token:
+        raise CollectError("Anmeldung fehlgeschlagen – E-Mail oder Passwort falsch")
+    return token
+
+
+def _ur_account(token: str) -> tuple[float, str]:
+    """Verdienst aller abgerechneten Wochen und die verbundene Wallet."""
+    def ask(path: str) -> dict:
+        d = _dict(_get(_opener(), _UR + path, "URnetwork", headers={"Authorization": f"Bearer {token}"},
+                       login="URnetwork nimmt den Zugang nicht an – bitte neu eintragen"))
         if d.get("error"):
             raise CollectError("URnetwork meldet einen Fehler – nächster Versuch beim nächsten Abruf")
-        earned = sum(_num(_dict(e).get("amount_rao"), "Der Verdienst") for e in d.get("epochs") or [] if _dict(e).get("amount_rao") is not None)
-        address = str(_dict(_dict(_get(op, _UR + "/sn/wallet", "URnetwork", headers=head)).get("wallet")).get("coldkey_ss58") or "")
+        return d
+    weeks = [_dict(e).get("amount_rao") for e in ask("/account/epochs?limit=104").get("epochs") or []]
+    return sum(_num(w, "Der Verdienst") for w in weeks if w is not None), str(_dict(ask("/sn/wallet").get("wallet")).get("coldkey_ss58") or "")
+
+
+def _urnetwork(creds: dict):
+    email, key, address, earned = (creds.get("email") or "").strip(), (creds.get("password") or "").strip(), (creds.get("address") or "").strip(), None
+    if not address:
+        if key.startswith("urn_"):   # API-Schlüssel: ohne Anmeldung
+            earned, address = _ur_account(key)
+        elif email and key:
+            earned, address = _session(("urnetwork", email, key), lambda: _ur_login(email, key), _ur_account)
+        else:
+            raise CollectError("Bitte E-Mail und Passwort eintragen – oder nur die Bittensor-Adresse deiner Auszahlungs-Wallet")
     if address:   # verbundene Wallet: verdient minus schon ausgezahlt
         if not wallets.ss58_key(address):
             raise CollectError("Die Bittensor-Adresse stimmt nicht (beginnt mit 5, 48 Zeichen)")
-        d = _dict(_get(op, f"{_UR}/sn/ledger/account?coldkey={address}&partial=true", "URnetwork"))
+        d = _dict(_get(_opener(), f"{_UR}/sn/ledger/account?coldkey={address}&partial=true", "URnetwork"))
         if d.get("unavailable_pools"):   # sonst sähe der fehlende Teil wie eine Auszahlung aus
             raise CollectError("URnetwork rechnet gerade ab – nächster Versuch beim nächsten Abruf")
         rows = [r for r in d.get("accounts") or [] if isinstance(r, dict)]

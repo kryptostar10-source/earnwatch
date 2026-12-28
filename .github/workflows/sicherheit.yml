@@ -28,7 +28,10 @@ jobs:
         run: |
           (cd desktop && npm audit --package-lock-only)
           cargo install cargo-audit --locked --quiet
-          cargo audit -f desktop/src-tauri/Cargo.lock
+          # RUSTSEC-2026-0724: zbus (nur Linux) kann von einem Programm auf demselben Rechner die Verbindung zum Desktop verlieren.
+          # Tauri nutzt noch die alte Version, eine Korrektur dafür gibt es nicht. Zeile weg, sobald tauri-plugin-opener und
+          # tauri-plugin-single-instance auf zbus 6.9 umgestellt sind.
+          cargo audit -f desktop/src-tauri/Cargo.lock --ignore RUSTSEC-2026-0724
       - name: Anmeldung mit mehreren Geräten und Abrufe
         run: |
           python3 -m venv /tmp/ew && /tmp/ew/bin/pip install --quiet --require-hashes --only-binary :all: -r app/requirements.txt
@@ -55,6 +58,12 @@ jobs:
         with:
           languages: ${{ matrix.sprache }}
           build-mode: none
+          # Amazon Cognito schreibt SHA-256 in seinem Anmeldeverfahren vor (SRP). CodeQL hält das für schwaches Speichern
+          # eines Passworts – dort wird aber keins gespeichert. EarnWatch selbst speichert Passwörter mit scrypt (auth.py).
+          config: |
+            paths-ignore:
+              - app/earnwatch/cognito.py
+              - tests/abruf_test.py
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c   # v4.39.7
 
   # Die Earn-Apps sind fremde Programme ohne offenen Quellcode: hier nur scannen, nie starten.

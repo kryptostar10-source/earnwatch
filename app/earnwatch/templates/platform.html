@@ -51,7 +51,16 @@
   </div>
 </header>
 
-{% if p.run and not p.run.ok and p.configured %}<div class="flash err" role="status">Letzter Abruf fehlgeschlagen: {{ p.run.message }}</div>{% endif %}
+{% if p.run and not p.run.ok and p.configured %}<div class="flash err" role="status">Letzter Abruf fehlgeschlagen: {{ p.run.message }}{% if not status.mirror %} · <a href="/settings#{{ p.id }}">Zugang prüfen</a>{% endif %}</div>{% endif %}
+
+{% if p.can_auto and not status.mirror %}
+<section class="card sm setcard" id="auto">
+  <div class="cardhead"><h2>Automatisch abrufen</h2><span class="pill ok">neu</span></div>
+  <p class="muted small">EarnWatch kann den Stand von {{ p.name }} jetzt selbst holen. Danach musst du nichts mehr eintragen.</p>
+  {{ setupform(p.id, meta, false, csrf, 'page') }}
+  {{ setuphelp(meta) }}
+</section>
+{% endif %}
 
 {% if fresh %}{# gerade hinzugefügt: erst einrichten, Diagramme gibt es danach #}
 <div class="grid2 freshgrid">
@@ -296,14 +305,6 @@
 {% endif %}
 {% if miners_svg and p.id in ('digibyte', 'unmineable') %}</div>{% endif %}
 
-{% if p.can_auto and not status.mirror %}
-<section class="card sm setcard" id="auto">
-  <div class="cardhead"><h2>Automatisch abrufen</h2><span class="pill ok">neu</span></div>
-  <p class="muted small">EarnWatch kann den Stand von {{ p.name }} jetzt selbst holen. Danach musst du nichts mehr eintragen.</p>
-  {{ setupform(p.id, meta, false, csrf, 'page') }}
-  {{ setuphelp(meta) }}
-</section>
-{% endif %}
 {% if p.manual %}
 <section class="card sm">
   <div class="cardhead"><h2>Kontostand eintragen</h2></div>
@@ -313,7 +314,7 @@
     <input id="m-{{ p.id }}" name="balance" inputmode="decimal" placeholder="Stand in {{ '$' if p.unit == 'USD' else p.unit }}" required>
     <button class="btn sm">Eintragen</button>
   </form>
-  <p class="hint">{{ 'EarnWatch rechnet aus deinen Eingaben die Einnahmen aus.' if p.can_auto else meta.hint }}</p>
+  <p class="small muted">{{ 'EarnWatch rechnet aus deinen Eingaben die Einnahmen aus.' if p.can_auto else meta.hint }}</p>
 </section>
 {% elif not p.configured %}
 <section class="card sm empty-state"><p>{{ p.name }} ist noch nicht eingerichtet. <a href="/settings#{{ p.id }}">Jetzt in den Einstellungen eintragen</a>.</p></section>

@@ -17,7 +17,7 @@ from pathlib import Path
 
 os.environ.setdefault("EW_DATA_DIR", tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
-from earnwatch import cognito, db, fetch, prices, services, wallets  # noqa: E402
+from earnwatch import cognito, db, fetch, prices, services, stats, wallets  # noqa: E402
 from earnwatch.collectors import PLATFORMS  # noqa: E402
 
 bad = []
@@ -113,8 +113,9 @@ def offline():
     ledger = {"coldkey": "0x", "accounts": [{"cumulative": "5000000000", "claimed": "1500000000"}, {"cumulative": "0", "claimed": "0"}], "unavailable_pools": []}
     login = ("login-with-password", lambda u, b, h: {"network": {"by_jwt": "jwt"}} if b["password"] == "gut" else {"error": {"message": "Invalid user or password."}})
     with Fake(login, ("/account/epochs", lambda u, b, h: epochs if h["Authorization"] in ("Bearer jwt", "Bearer urn_abc") else (401, {})),
-              ("/sn/wallet", {"wallets": []}), ("/sn/ledger/account", ledger)):
-        check("URnetwork: Verdienst ohne Wallet", get("urnetwork", email="a@b.de", password="gut") == 2.0)
+              ("/sn/wallet", {"wallets": []}), ("/sn/ledger/account", ledger)) as f:
+        check("URnetwork: Verdienst ohne Wallet, zweiter Abruf ohne neue Anmeldung", get("urnetwork", email="a@b.de", password="gut") == 2.0
+              == get("urnetwork", email="a@b.de", password="gut") and sum("login" in c[0] for c in f.calls) == 1)
         check("URnetwork: API-Schlüssel", get("urnetwork", password="urn_abc") == 2.0)
         check("URnetwork: falsches Passwort", "Passwort falsch" in str(get("urnetwork", email="a@b.de", password="nein")))
         check("URnetwork: nur Adresse", get("urnetwork", address=ALICE) == 3.5)
@@ -226,25 +227,7 @@ def live():
 
     def urnetwork():
         check("URnetwork: falsches Passwort", "Passwort falsch" in str(m := get("urnetwork", email="earnwatch-test@example.invalid", password="falsches-passwort-1")), f"→ {m}")
-        epoch = fetch._get(fetch._opener(), services._UR + "/sn/epoch", "URnetwork")
-        for evm in ("https://lite.chain.opentensor.ai", "https://entrypoint-finney.opentensor.ai", "https://test.finney.opentensor.ai", epoch.get("rpc_url") or ""):
-            for name in ("settlement_vault_address", "contract_address"):
-                n = 0
-                try:
-                    for a in range(epoch["start_block"] - 52000, epoch["start_block"] + 16000, 8000):
-                        n += len(wallets._rpc((evm,), "Bittensor", "eth_getLogs", [{"address": epoch[name], "fromBlock": hex(a), "toBlock": hex(a + 7999)}]))
-                except Exception as e:
-                    n = f"{n} {e}"
-                print("   ", evm, name, n)
-
-    def ss58(key):
-        raw = b"\x2a" + key
-        raw += hashlib.blake2b(b"SS58PRE" + raw).digest()[:2]
-        n, text = int.from_bytes(raw, "big"), ""
-        while n:
-            n, r = divmod(n, 58)
-            text = wallets._B58[r] + text
-        return text
+        check("URnetwork: fremde Adresse", "kennt diese Adresse noch nicht" in str(m := get("urnetwork", address=ALICE)), f"→ {m}")
 
     def coins():
         with_coin = {pf: m["coin"] for pf, m in PLATFORMS.items() if m.get("coin")}
@@ -269,8 +252,50 @@ def live():
     step("Teneo", lambda: refused("teneo", "abgelaufen", token="falsches.token.wert"))
 
 
+def switching():
+    """Vom Eintragen von Hand zum Abruf: Der Wechsel selbst darf weder als Einnahme noch als Auszahlung zählen."""
+    now = int(time.time())
+
+    def put(pf, days, value, auto=False):
+        meta = PLATFORMS[pf]
+        db.add_snapshot(pf, value, services.series(meta if auto else services.by_hand(meta)), now - days * 86400)
+
+    def view(pf):
+        d = stats.compute()
+        return next(p for p in d["platforms"] if p["id"] == pf), d
+
+    for pf, a, b in (("urnetwork", 2.0, 3.0), ("helium", 1.0, 1.5), ("sia", 500.0, 520.0), ("wipter", 4.0, 4.5)):
+        put(pf, 5, a)
+        put(pf, 3, b)
+    p, d = view("urnetwork")
+    check("Von Hand: weiter in Dollar", p["manual"] and p["can_auto"] and p["configured"] and p["unit"] == "USD" and p["balance"] == 3.0 and abs(p["all"] - 1) < 1e-9)
+    check("Von Hand: zählt zum Guthaben", abs(d["totals"]["balance"] - 7.5) < 1e-9, f"→ {d['totals']['balance']}")   # 3 $ URnetwork + 4,50 $ Wipter; HNT und SC noch ohne Kurs
+    for pf, price in (("urnetwork", .5), ("helium", 2.0), ("sia", .004)):
+        db.set_setting(f"price_{pf}", str(price))
+        db.save_credentials(pf, {"address": "x"})
+    db.save_credentials("wipter", {"email": "a@b.de", "password": "x"})
+    p, _ = view("urnetwork")
+    check("Zugang gespeichert, noch kein Abruf: alter Stand umgerechnet", not p["manual"] and p["unit"] == "SN25" and p["balance"] == 6.0)
+    put("urnetwork", 0, 40.0, True)
+    put("helium", 0, 1.7, True)
+    put("sia", 0, 90.0, True)
+    put("wipter", 0, 4.8, True)
+    p, d = view("urnetwork")
+    check("Andere Einheit: Sprung zählt nicht, Früheres bleibt", p["balance"] == 40.0 and abs(p["all"] - 2.0) < 1e-9 and not p["paid_out"], f"→ {p['all']}")
+    check("Gleiche Einheit: Zuwachs seit der letzten Eingabe zählt", abs(view("helium")[0]["today"] - .2) < 1e-9 and abs(view("wipter")[0]["today"] - .3) < 1e-9)
+    p = view("sia")[0]
+    check("Sia: Gesamtverdienst statt Wallet-Stand", p["lifetime"] and abs(p["all"] - 20) < 1e-9 and not p["paid_out"])
+    db.delete_credentials("urnetwork")
+    p = view("urnetwork")[0]
+    check("Zugang gelöscht: wieder von Hand in Dollar", p["manual"] and p["unit"] == "USD" and p["balance"] == 20.0)
+
+
 if __name__ == "__main__":
     db.init()
-    live() if "netz" in sys.argv else offline()
+    if "netz" in sys.argv:
+        live()
+    else:
+        offline()
+        switching()
     print("Fehlgeschlagen: " + ", ".join(bad) if bad else "Alles in Ordnung.")
     sys.exit(bool(bad))

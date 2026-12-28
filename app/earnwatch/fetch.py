@@ -44,6 +44,10 @@ class CollectError(Exception):
     pass
 
 
+class Refused(CollectError):
+    """Der Anbieter nimmt den Zugang nicht (mehr) an."""
+
+
 class _SafeRedirect(urllib.request.HTTPRedirectHandler):
     """Folgt Weiterleitungen nur per HTTPS und nur auf denselben Server.
 
@@ -132,7 +136,7 @@ def _get(op, url: str, name: str, *, method="GET", body=None, headers=None, logi
     """JSON holen und die üblichen Fehler in verständliche Sätze übersetzen."""
     st, raw, _ = _request(op, url, method=method, body=body, headers=headers)
     if st in (401, 403):
-        raise CollectError(login or f"{name} lehnt den Zugang ab – bitte neu eintragen")
+        raise Refused(login or f"{name} lehnt den Zugang ab – bitte neu eintragen")
     if st == 404 and missing:
         raise CollectError(missing)
     if st == 429:
