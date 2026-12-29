@@ -18,6 +18,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from html.parser import HTMLParser
 from pathlib import Path
 
 DATA, PW = tempfile.mkdtemp(), "Testpasswort12345"
@@ -333,19 +334,43 @@ class Browser:
         return html.unescape(re.search(r'name="csrf" value="([^"]+)"', self.go(path)[2]).group(1))
 
 
+class Page(HTMLParser):
+    """Zerlegt den Hauptteil einer Seite: sichtbarer Text (ohne Zeichnungen), Kennungen und alles, was die strenge CSP sperren würde"""
+    def __init__(self, source):
+        super().__init__()
+        self.inside, self.hidden, self.words, self.ids, self.inline = False, 0, [], [], []
+        self.feed(source)
+
+    def handle_starttag(self, tag, attrs):
+        self.inside = self.inside or tag == "main"
+        if not self.inside:
+            return
+        names = dict(attrs)
+        if tag == "style" or tag == "script" and "src" not in names or any(n == "style" or n.startswith("on") for n in names):
+            self.inline.append(self.get_starttag_text()[:80])
+        if "id" in names:
+            self.ids.append(names["id"])
+        self.hidden += tag in ("svg", "script", "style")
+
+    def handle_endtag(self, tag):
+        self.hidden -= self.inside and tag in ("svg", "script", "style")
+        self.inside = self.inside and tag != "main"
+
+    def handle_data(self, data):
+        if self.inside and not self.hidden:
+            self.words += data.split()
+
+
 def words(page):
-    """Sichtbarer Text ohne Zeichnungen"""
-    main = page[page.index("<main"):page.index("</main>")]
-    return " ".join(html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"<svg.*?</svg>|<script.*?</script>", " ", main, flags=re.S))).split())
+    return " ".join(Page(page).words)
 
 
 def clean_page(name, page):
-    main = page[page.index("<main"):page.index("</main>")]
-    ids = re.findall(r'\sid="([^"]+)"', main)
-    inline = re.findall(r"<[^>]*\s(?:style|on\w+)=[^>]{0,40}|<style[^>]*|<script(?![^>]*\ssrc=)[^>]*", main)
-    check(f"{name}: kein Stil und kein Skript im HTML (sonst sperrt es der Browser)", not inline, inline[:3])
-    check(f"{name}: keine leeren oder kaputten Zahlen", not re.search(r"\b(nan|inf|None|Undefined|undefined)\b", main), re.findall(r".{30}\b(?:nan|inf|None|Undefined|undefined)\b.{20}", main)[:3])
-    check(f"{name}: jede Kennung nur einmal", len(ids) == len(set(ids)), sorted({i for i in ids if ids.count(i) > 1})[:5])
+    got, main = Page(page), page[page.index("<main"):page.index("</main>")]
+    broken = re.findall(r".{0,30}\b(?:nan|NaN|inf|None|[Uu]ndefined)\b.{0,20}", main)
+    check(f"{name}: kein Stil und kein Skript im HTML (sonst sperrt es der Browser)", not got.inline, got.inline[:3])
+    check(f"{name}: keine leeren oder kaputten Zahlen", not broken, broken[:3])
+    check(f"{name}: jede Kennung nur einmal", got.ids and len(got.ids) == len(set(got.ids)), sorted({i for i in got.ids if got.ids.count(i) > 1})[:5])
 
 
 def seed(days=40):
