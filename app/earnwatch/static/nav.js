@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   var PAGES = /^\/(p\/[\w-]+|pc\/[a-f0-9]+|settings|erfolge|ausgeblendet|hinzufuegen|hintergrund)?$/;
-  var FORMS = /^\/(collect|duco\/reset|settings\/\w+)$/;
+  var FORMS = /^\/(collect|duco\/\w+|settings\/\w+)$/;
   // laden immer normal: neues Aussehen, Downloads, Passwort und Seiten mit einmalig gezeigtem Schlüssel
   var NORMAL = /^\/settings\/(general|wallpaper|backup|password|widget|agent_add|mirror_\w+)$/;
   var OWN_CSS = 'link[rel="stylesheet"]:not([href^="/static/"])';   // gehört nur zu einer Seite, siehe css()

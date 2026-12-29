@@ -340,8 +340,8 @@ Einnahme. Trag nie den privaten Schlüssel oder die Wiederherstellungswörter ei
 - **Von Hand** (ProxyLite, UpRock, Titan …): Den Kontostand trägst du auf der Übersicht oder auf der Seite der Plattform
   selbst ein. Bei Dollar-Plattformen geht auch ein Betrag in Euro, wenn du **€** dahinter schreibst. Das geht auch bei
   Plattformen wie Wipter oder Helium, solange du dort keinen Zugang gespeichert hast.
-- **Duino-Coin** braucht nur deinen **Benutzernamen** – die Kontostände sind öffentlich. EarnWatch zeigt auch
-  deine Miner (z. B. ESP32) mit Hashrate.
+- **Duino-Coin** braucht nur deinen **Benutzernamen** – die Kontostände sind öffentlich. Deine Miner (z. B. ESP32) stehen
+  auf einer [eigenen Seite](#duino-coin).
 </details>
 
 <details>
@@ -386,6 +386,19 @@ landet, die nächsten 30 Tage, was nach dem Strom übrig bleibt, und wann die n�
 Clore.ai die vermieteten GPUs. Läuft nichts, verschwinden sie nach zwei Stunden von selbst (vermietete GPUs nach zwei Tagen).
 
 <img src="docs/screenshots/earnwatch-prognose.jpg" alt="Karten Prognose, Strom, Crypto-Mining und GPU" width="820">
+
+### Duino-Coin
+
+Ein Tipp auf das Duino-Coin-Banner öffnet eine eigene Seite. Dort liegt jeder Miner als kleines Board auf einer Platine. Bei jedem
+angenommenen Share leuchtet seine Lampe, ein Lichtpunkt läuft über die Leiterbahn zum Chip und das Guthaben zählt weiter.
+Meldet sich ein Miner nicht mehr, steht es ganz oben und sein Board ist rot umrandet.
+
+<img src="docs/screenshots/earnwatch-duino-coin.jpg" alt="Duino-Coin-Seite: Platine mit sieben ESP32 und einem Prozessor, in der Mitte der Chip mit dem Guthaben" width="100%">
+
+Darunter stehen der Verdienst im Vergleich zum Zeitraum davor (bis zur gleichen Uhrzeit), jeder Miner mit Hashrate, Shares, Ping
+und Ertrag, der Verlauf des Guthabens, ein Kalender, deine Überweisungen und Zahlen zum ganzen Duino-Coin-Netz. Überweisungen
+zählen dabei weder als Einnahme noch als Verlust. **Ertrag** heißt: Duino-Coin zahlt für jeden weiteren Miner der gleichen Art
+etwas weniger, der erste bekommt 100 %. Solange die Seite offen ist, fragt EarnWatch alle fünf Sekunden nach.
 
 ---
 
@@ -748,13 +761,14 @@ earnwatch/
 ├── umbrel-app-store.yml  # Umbrel Community App Store
 ├── kryptostar-earnwatch/ # die Umbrel-App (Beschreibung + Compose)
 ├── docs/screenshots/     # Bilder dieser Anleitung
-├── tests/                # prüft die Mess-Programme auf echtem Windows und Linux und die Anmeldung (läuft bei GitHub)
+├── tests/                # prüft Mess-Programme, Anmeldung, Abrufe und die Duino-Coin-Seite (läuft bei GitHub)
 └── app/earnwatch/        # Python-App (Starlette)
     ├── main.py           # Seiten, Login, Sicherheit, Zeitplan
     ├── collectors.py, services.py   # Abruf der Plattformen
     ├── fetch.py, prices.py          # sichere Verbindungen, Kurse der Coins
     ├── stats.py, forecast.py        # Einnahmen, Prognose
     ├── mining.py, charts.py
+    ├── duco.py, ducoview.py         # Duino-Coin: Miner und Shares zählen, Platine zeichnen
     ├── webauthn.py       # Face ID / Passkey
     ├── notify.py, events.py
     └── templates/ static/

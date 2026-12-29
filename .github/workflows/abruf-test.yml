@@ -1,10 +1,10 @@
-# Fragt die echten Anbieter ab: Antworten sie noch so, wie EarnWatch es erwartet? (tests/abruf_test.py)
+# Fragt die echten Anbieter ab: Antworten sie noch so, wie EarnWatch es erwartet? (tests/abruf_test.py, tests/duco_test.py)
 # Es werden nur öffentliche Adressen und absichtlich falsche Zugänge benutzt, nie ein echtes Konto.
 name: Abruf-Test
 on:
   pull_request:
     paths: ["app/earnwatch/services.py", "app/earnwatch/wallets.py", "app/earnwatch/cognito.py", "app/earnwatch/fetch.py",
-            "app/earnwatch/prices.py", "tests/abruf_test.py", ".github/workflows/abruf-test.yml"]
+            "app/earnwatch/prices.py", "app/earnwatch/duco.py", "tests/abruf_test.py", "tests/duco_test.py", ".github/workflows/abruf-test.yml"]
   workflow_dispatch:
 
 permissions:
@@ -24,3 +24,6 @@ jobs:
           python3 -m venv /tmp/ew && /tmp/ew/bin/pip install --quiet --require-hashes --only-binary :all: -r app/requirements.txt
       - name: Anbieter abfragen
         run: /tmp/ew/bin/python tests/abruf_test.py netz
+      - name: Duino-Coin abfragen
+        if: always()
+        run: /tmp/ew/bin/python tests/duco_test.py netz

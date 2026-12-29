@@ -32,11 +32,12 @@ jobs:
           # Tauri nutzt noch die alte Version, eine Korrektur dafür gibt es nicht. Zeile weg, sobald tauri-plugin-opener und
           # tauri-plugin-single-instance auf zbus 6.9 umgestellt sind.
           cargo audit -f desktop/src-tauri/Cargo.lock --ignore RUSTSEC-2026-0724
-      - name: Anmeldung mit mehreren Geräten und Abrufe
+      - name: Anmeldung mit mehreren Geräten, Abrufe und Duino-Coin-Seite
         run: |
           python3 -m venv /tmp/ew && /tmp/ew/bin/pip install --quiet --require-hashes --only-binary :all: -r app/requirements.txt
           /tmp/ew/bin/python tests/session_test.py
           /tmp/ew/bin/python tests/abruf_test.py
+          /tmp/ew/bin/python tests/duco_test.py
       - name: Shell-Skripte
         run: shellcheck -S error ./*.sh desktop/*.sh
 

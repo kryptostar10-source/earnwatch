@@ -1,0 +1,158 @@
+{# Eigene Seite für Duino-Coin: Platine mit allen Minern, darunter Verdienst, Miner, Guthaben, Shares, Kalender und Buchungen.
+   Zahlen und Zeichnungen kommen aus ducoview.py, mitlaufen lässt sie static/duco-live.js (data-b: Kennung einer Zahl). #}
+{% extends "base.html" %}
+{% block title %}Duino-Coin · EarnWatch{% endblock %}
+{% block cclass %} duco{% endblock %}
+{% macro chev() %}<svg class="du-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>{% endmacro %}
+{% macro mark(k) %}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{% if k == 'lock' %}<rect x="5" y="11" width="14" height="9" rx="2.4"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>{% elif k == 'in' %}<path d="M17 7L7 17M7 9v8h8"/>{% else %}<path d="M7 17L17 7M9 7h8v8"/>{% endif %}</svg>{% endmacro %}
+{% block content %}
+<nav class="pfswitch" aria-label="Plattform wechseln">
+  <a href="/" class="back"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>Übersicht</a>
+  {% for k, name, short in others %}
+  <a href="/p/{{ k }}?period={{ period }}&amp;view={{ view }}" class="chip" data-pf="{{ k }}" {% if k == p.id %}aria-current="page"{% endif %} title="{{ name }}"><span class="dot" data-pf="{{ k }}"></span>{{ name }}</a>
+  {% endfor %}
+</nav>
+
+<header class="pagehead">
+  <div class="pftitle">
+    <span class="badge lg" data-pf="duinocoin">{{ p.short }}</span>
+    <h1>Duino-Coin</h1>
+    {% if p.run and not p.run.ok %}<span class="pill err">Fehler</span>{% endif %}
+  </div>
+  <div class="pagehead-actions">
+    <form method="post" action="/collect">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="back" value="/p/duinocoin">
+      <button class="btn primary" aria-label="Jetzt abrufen" {% if collecting %}disabled{% endif %}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+        <span>Abrufen</span></button>
+    </form>
+    <a class="btn" href="{{ p.dashboard }}" rel="noopener noreferrer" target="_blank" aria-label="Zur Wallet von Duino-Coin"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7.500V17a2.500 2.500 0 0 0 2.500 2.500h12A1.500 1.500 0 0 0 20 18V9.500A1.500 1.500 0 0 0 18.500 8H5.500a1.750 1.750 0 0 1 0-3.500H17"/><path d="M16 13.800v.1"/></svg><span>Zur Wallet</span></a>
+  </div>
+</header>
+
+{% if p.run and not p.run.ok %}<div class="flash err" role="status">Letzter Abruf fehlgeschlagen: {{ p.run.message }}{% if not status.mirror %} · <a href="/settings#duinocoin">Zugang prüfen</a>{% endif %}</div>{% endif %}
+
+<section class="lp" id="platine" data-duco data-sig="{{ d.sig }}" data-snap="{{ d.snap }}" aria-label="Deine Miner">
+  <i class="lp-hole a"></i><i class="lp-hole b"></i><i class="lp-hole c"></i><i class="lp-hole d"></i>
+  <div class="lp-state">
+    {% if d.head.state == 'aus' %}<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4L2.800 20h18.400z"/><path d="M12 10v4.500M12 17.400v.1"/></svg>
+    {% else %}<i class="lp-led{{ ' leer' if d.head.state == 'leer' }}"></i>{% endif %}
+    <div>
+      <h2>{{ d.head.h }}</h2>
+      <p>{% if d.head.p %}{{ d.head.p }}{% else %}<span class="nur-n-i"><span data-b="hr">{{ d.hr }}</span>, </span><span data-b="letzter">Stand {{ p.last_ts|ago }}</span>{% endif %}</p>
+    </div>
+  </div>
+  <div class="lp-box">{{ d.board_w }}</div>
+  <div class="lp-box-n">{{ d.board_n }}
+    <dl class="lp-m">{% for name, value, key in d.numbers %}<div><dt>{{ name }}</dt><dd{% if key %} data-b="{{ key }}"{% endif %}>{{ value }}</dd></div>{% endfor %}</dl>
+  </div>
+</section>
+
+<section class="card du-earn" id="verdienst">
+  <div class="cardhead"><h2>Verdienst <small>in DUCO</small></h2>
+    <nav class="seg small" aria-label="Diagramm-Ansicht">{% for v, l in [('day','Tage'),('week','Wochen'),('month','Monate'),('year','Jahre')] %}
+      <a href="?period={{ period }}&amp;view={{ v }}#verdienst" data-view {% if view == v %}aria-current="page"{% endif %}>{{ l }}</a>{% endfor %}</nav></div>
+  <div class="du-split">
+    <div><div class="nur-w">{{ d.earn_w }}</div><div class="nur-n">{{ d.earn_n }}</div></div>
+    <div>
+      <table class="du-tab">
+        <thead><tr><th><span class="sr-only">Zeitraum</span></th><td>DUCO</td><td>Davor zur gleichen Zeit</td><td><span class="sr-only">Veränderung</span></td></tr></thead>
+        <tbody>{% for r in d.periods %}<tr><th scope="row">{{ r.name }}</th><td><b>{{ r.v }}</b></td><td>{{ r.prev }}</td><td{% if r.up %} class="up"{% endif %}>{{ r.pct }}</td></tr>{% endfor %}</tbody>
+      </table>
+      <dl class="du-kv">
+        <div><dt>Ausgezahlt</dt><dd>{{ d.paid }}</dd></div>
+        {% if d.stake %}<div><dt>Festgelegt bis {{ d.stake.bis }}</dt><dd>{{ d.stake.amt }}</dd></div>{% endif %}
+      </dl>
+    </div>
+  </div>
+</section>
+
+<section class="card du-min" id="miner">
+  <div class="cardhead"><h2>Miner</h2>{% if d.rows %}<span class="muted small">Antippen zeigt mehr</span>{% endif %}</div>
+  {% if d.rows %}
+  <div class="du-cols du-colh" aria-hidden="true"><span>Name</span><span>Hashrate</span><span>Shares heute</span><span>{{ d.total_head }}</span><span>Abgelehnt</span><span>Zeit je Share</span><span>Ping</span><span>Ertrag</span><span></span></div>
+  {% for r in d.rows %}
+  <details class="du-row{{ ' off' if r.lost }}" data-n="{{ r.name }}">
+    <summary class="du-cols">
+      <span class="du-name"><i class="du-dot{{ ' aus' if not r.on }}" data-keys="{{ r['keys'] }}"></i>{{ r.icon }}<span><b>{{ r.label }}</b><small>{% if not r.lost %}<span class="nur-n-i"><span data-c="0">{{ r.hr }}</span>, </span>{% endif %}{{ r.sub }}</small></span></span>
+      <span class="z"><span class="sr-only">Hashrate </span><span data-c="0">{{ r.hr }}</span></span>
+      <span class="z haupt"><b data-c="1">{{ r.today }}</b><small>Shares heute</small></span>
+      <span class="z"><span class="sr-only">Gesamt </span><span data-c="2">{{ r.total }}</span></span>
+      <span class="z{{ ' schlecht' if r.rej_bad }}"><span class="sr-only">Heute abgelehnt </span><span data-c="3">{{ r.rej }}</span></span>
+      <span class="z"><span class="sr-only">Zeit je Share </span><span data-c="4">{{ r.st }}</span></span>
+      <span class="z"><span class="sr-only">Ping </span><span data-c="5">{{ r.pg }}</span></span>
+      <span class="z du-yield"><span class="sr-only">Ertrag </span>{{ r.meter }}<b>{{ r['yield'] }}</b></span>
+      {{ chev() }}
+    </summary>
+    <div class="du-more">
+      <dl class="du-kv">
+        {% for name, value, key in r.more %}<div class="{{ 'immer' if key == 'total' else 'nur-n' }}"><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+        {% if r.meter %}<div class="nur-n"><dt>Ertrag</dt><dd class="du-yield">{{ r.meter }}{{ r['yield'] }}</dd></div>{% endif %}
+        {% for name, value in r.extra %}<div><dt>{{ name }}</dt><dd>{{ value }}</dd></div>{% endfor %}
+      </dl>
+      {% if r.devs %}<table class="du-tab klein"><thead><tr><th>Gerät</th><td>Hashrate</td><td>Shares seit Verbindung</td><td>Ping</td></tr></thead>
+        <tbody>{% for x in r.devs %}<tr><th scope="row">{{ x.name }}{% if x.iot %} <small>{{ x.iot }}</small>{% endif %}</th><td>{{ x.hr }}</td><td>{{ x.acc }}</td><td>{{ x.pg }}</td></tr>{% endfor %}</tbody></table>{% endif %}
+      {% if not status.mirror %}
+      <div class="du-do">
+        {% if r.lost %}<form method="post" action="/duco/forget"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="rig" value="{{ r.name }}"><button class="btn sm">Nicht mehr vermissen</button></form>{% endif %}
+        {% if r.on %}<form method="post" action="/duco/reset"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="rig" value="{{ r.name }}"><button class="btn sm">Zähler auf 0 setzen</button></form>{% endif %}
+        <p class="muted small">{% if r.lost and not r.on %}Läuft er wieder, erscheint er sofort. Nach einer Stunde Pause beginnt sein Zähler bei 0.{% else %}EarnWatch zählt selbst mit, auch wenn sich der Miner neu verbindet. Fehlt er länger als eine Stunde, beginnt sein Zähler bei 0.{% endif %}</p>
+      </div>{% endif %}
+    </div>
+  </details>
+  {% endfor %}
+  {% if d.advice %}<p class="du-note">{{ d.advice }}</p>{% endif %}
+  {% else %}<p class="du-note">Hier stehen deine Miner, sobald sie laufen. Trag in ihren Einstellungen denselben Duino-Coin-Namen ein wie in EarnWatch.</p>{% endif %}
+</section>
+
+<section class="du-two">
+  <div class="card">
+    <div class="cardhead"><h2>Guthaben <small>in DUCO</small></h2></div>
+    <div class="nur-w">{{ d.bal_w }}</div><div class="nur-n">{{ d.bal_n }}</div>
+    {% if d.goal %}<p class="du-note">{{ d.goal }}</p>{% endif %}
+  </div>
+  <div class="card">
+    <div class="cardhead"><h2>Shares <small>je Tag</small></h2></div>
+    <div class="du-sh">{{ d.shares }}
+    <dl class="du-kv">
+      <div><dt>Letzte 7 Tage</dt><dd data-b="week">{{ d.sh_week }}</dd></div>
+      <div><dt>{{ 'Seit ' ~ d.sh_since if d.sh_since else 'Gesamt' }}</dt><dd data-b="total">{{ d.sh_total }}</dd></div>
+      <div><dt>Heute abgelehnt</dt><dd data-b="rej">{{ d.sh_rej }}</dd></div>
+    </dl></div>
+  </div>
+</section>
+
+<section class="card du-cal">
+  <div class="cardhead"><h2>Kalender</h2><span class="muted small du-key" aria-hidden="true">weniger <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> mehr</span></div>
+  <div class="du-three">
+    <div><div class="nur-w">{{ d.cal_w }}</div><div class="nur-n">{{ d.cal_n }}</div></div>
+    <dl class="du-kv">
+      <div><dt>Tage in Folge</dt><dd>{{ d.streak }}</dd></div>
+      {% if d.best %}<div><dt>Bester Tag</dt><dd>{{ d.best[0] }}<small>am {{ d.best[1] }}</small></dd></div>{% endif %}
+      {% if d.active %}<div><dt>Tage mit Verdienst</dt><dd>{{ d.active[0] }} von {{ d.active[1] }}</dd></div>{% endif %}
+    </dl>
+    {% if d.wd %}<div><h3>Schnitt je Wochentag</h3>{{ d.wd }}{% if d.weekend %}<p class="muted small">{{ d.weekend }}</p>{% endif %}</div>{% endif %}
+  </div>
+</section>
+
+<section class="du-two gleich">
+  <div class="card">
+    <div class="cardhead"><h2>Buchungen <small>in DUCO</small></h2></div>
+    {% macro booking(b) %}<li><i class="du-bi{{ ' plus' if b.plus }}">{{ mark(b.icon) }}</i><span><b>{{ b.title }}</b><small>{{ b.sub }}</small></span><b class="du-amt">{{ b.amt }}</b></li>{% endmacro %}
+    {% if d.bookings %}<ul class="du-book">{% for b in d.bookings[:5] %}{{ booking(b) }}{% endfor %}</ul>
+    {% if d.bookings|length > 5 %}<details class="du-all"><summary>Ältere anzeigen</summary><ul class="du-book">{% for b in d.bookings[5:] %}{{ booking(b) }}{% endfor %}</ul></details>{% endif %}
+    {% else %}<p class="du-note">Noch keine Buchungen. Hier stehen Überweisungen, die du bekommst oder verschickst.</p>{% endif %}
+  </div>
+  <div class="card">
+    <div class="cardhead"><h2>Duino-Coin weltweit</h2></div>
+    <dl class="du-kv">
+      {% if d.kurs %}<div><dt>Kurs</dt><dd>{{ d.kurs }}</dd></div>{% endif %}
+      {% if d.net %}<div><dt>Aktive Miner</dt><dd>{{ d.net.miner }}</dd></div>
+      {% if d.net.anteil %}<div><dt>Dein Anteil an der Rechenleistung</dt><dd>{{ d.net.anteil }}</dd></div>{% endif %}{% endif %}
+    </dl>
+    {% if d.net %}<ul class="du-bars">{% for name, n, bar in d.net.arten %}<li><span>{{ name }}</span>{{ bar }}<b>{{ n }}</b></li>{% endfor %}</ul>
+    {% else %}<p class="du-note">Die Zahlen kommen mit dem nächsten Abruf.</p>{% endif %}
+  </div>
+</section>
+<script src="/static/duco-live.js?v={{ asset_v }}" defer></script>
+{% endblock %}

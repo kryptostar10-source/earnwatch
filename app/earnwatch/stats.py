@@ -7,7 +7,7 @@ from collections import defaultdict
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
-from . import config, db, forecast
+from . import config, db, duco, forecast
 from .collectors import PLATFORMS
 from .services import by_hand, in_use, series
 
@@ -192,6 +192,7 @@ def compute(view: str = "day", period: str = "week") -> dict:
     daily: dict[str, dict[dt.date, float]] = {}
     payouts: list[dict] = []
     stand: dict[str, dict[dt.date, float]] = {}   # letzter Kontostand jedes Tages (für den Guthaben-Verlauf)
+    moves = {"duinocoin": duco.booked()} if "duinocoin" in by_pf else {}   # bekannte Überweisungen
     first_day = None
     for pf, pts in by_pf.items():
         meta = metas.get(pf, {})
@@ -201,9 +202,14 @@ def compute(view: str = "day", period: str = "week") -> dict:
         d = defaultdict(float)
         st = stand[pf] = {day_of(pts[0][0]): pts[0][1]}
         last_pay = None   # letzte erkannte Auszahlung dieser Plattform (für Rücksprünge)
-        for (t0, b0), (t1, b1) in zip(pts, pts[1:]):
+        known = duco.assign(pts, moves.get(pf, []))
+        for i, ((t0, b0), (t1, b1)) in enumerate(zip(pts, pts[1:])):
             delta, day = b1 - b0, day_of(t1)
-            if (pf, t1) in breaks:
+            if i in known:   # hier kam oder ging Geld per Überweisung: Verdient ist nur der Rest. Festgelegtes ist nicht ausgezahlt
+                payouts += [{"platform": pf, "ts": m["ts"], "amount": -m["amt"]} for m in known[i] if m["art"] == "aus"]
+                d[day] += max(0.0, delta - sum(m["amt"] for m in known[i]))
+                last_pay = None
+            elif (pf, t1) in breaks:
                 last_pay = None
             elif delta >= 0:
                 if last_pay and _is_reversal(last_pay, b0, t1, b1, least):
@@ -511,7 +517,7 @@ def platform_detail(pf: str, view: str = "day", period: str = "week") -> dict:
     return {
         "heat": heat, "streaks": streaks(heat, first),
         "p": p, "bars": bars, "avg": avg, "best": best, "active_days": active_days,
-        "weekday": weekday, "balance": balance, "daily90": daily90, "payouts": payouts[:25],
+        "weekday": weekday, "balance": balance, "daily90": daily90, "payouts": payouts[:25], "points": pts, "daily": daily,
         "growth": ((cur / prev - 1) * 100) if prev > 0 else None,
         "since": first, "measurements": len(pts),
     }

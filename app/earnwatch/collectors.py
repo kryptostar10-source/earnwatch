@@ -16,7 +16,8 @@ import time
 import urllib.parse
 import urllib.request
 
-from .fetch import CollectError, Result, _cookie, _device_info, _device_list, _json, _opener, _request, _safe_devices
+from . import duco
+from .fetch import TIMEOUT, CollectError, Result, _cookie, _device_info, _device_list, _json, _opener, _request, _safe_devices
 from .services import SERVICES, _collector, wipter
 
 log = logging.getLogger("earnwatch.collect")
@@ -321,7 +322,9 @@ def collect_bytelixir(creds: dict) -> Result:
 
 # --- Duino-Coin -----------------------------------------------------------
 DUCO_API = "https://server.duinocoin.com"
+DUCO_NET_EVERY = 600     # Kurs und Zahlen zum ganzen Netz im Live-Betrieb nur alle 10 Minuten holen
 _USER_RE = re.compile(r"^[A-Za-z0-9_.\-]{1,64}$")
+_duco_net: dict = {"ts": 0.0, "price": None, "netz": None}
 
 
 def _num_or0(v) -> float:
@@ -331,56 +334,58 @@ def _num_or0(v) -> float:
         return 0.0
 
 
-def collect_duinocoin(creds: dict) -> Result:
+def _duco_user(op, user: str, live: bool) -> dict:
+    """Guthaben, Miner und Buchungen. Die neuere Adresse nennt auch Ping und Messwerte, die ältere ist die Reserve."""
+    name, err = urllib.parse.quote(user), CollectError("Duino-Coin antwortet gerade nicht")
+    for path in ("/v3/users/", "/users/"):
+        try:
+            st, raw, _ = _request(op, f"{DUCO_API}{path}{name}?limit={5 if live else 50}", timeout=10 if live else TIMEOUT)
+            if st == 429:
+                raise CollectError("Duino-Coin bremst gerade – zu viele Anfragen")
+            data = _json(raw) if st == 200 else None
+        except CollectError as e:
+            err = e
+            if "bremst" in str(e):
+                break
+            continue
+        if not isinstance(data, dict):
+            err = CollectError(f"Abruf fehlgeschlagen (HTTP {st})")
+        elif data.get("success") and isinstance(data.get("result"), dict):
+            return data["result"]
+        else:
+            msg = str(data.get("message") or "").lower()
+            if "exist" in msg:
+                raise CollectError("Benutzer nicht gefunden")
+            err = CollectError("Duino-Coin hat das Konto gesperrt" if "banned" in msg else "Duino-Coin meldet einen Fehler")
+    raise err
+
+
+def collect_duinocoin(creds: dict, live: bool = False) -> Result:
+    """live: für die offene Seite, alle paar Sekunden – dann ohne die Zahlen, die sich kaum ändern"""
     user = creds.get("username", "").strip()
     if not _USER_RE.match(user):
         return Result("duinocoin", None, "Ungültiger Duino-Coin-Benutzername")
     op = _opener()
     try:
-        st, raw, _ = _request(op, f"{DUCO_API}/users/{urllib.parse.quote(user)}")
-        if st != 200:
-            raise CollectError(f"Abruf fehlgeschlagen (HTTP {st})")
-        data = _json(raw)
-        if not data.get("success"):
-            raise CollectError("Benutzer nicht gefunden")
-        res = data.get("result", {})
-        bal = res.get("balance", {}).get("balance")
-        if bal is None:
+        res = _duco_user(op, user, live)
+        bal = res.get("balance", {}).get("balance") if isinstance(res.get("balance"), dict) else None
+        if not isinstance(bal, (int, float)):
             raise CollectError("Feld balance fehlt – API geändert?")
-        miners = res.get("miners") or []
-        hashrate = sum(float(m.get("hashrate") or 0) for m in miners)
-        price = None
-        try:
-            st2, raw2, _ = _request(op, f"{DUCO_API}/api.json")
-            if st2 == 200:
-                price = float(_json(raw2).get("Duco price") or 0) or None
-        except CollectError:
-            pass
-        rigs = []
-        dup: set[str] = set()
-        shares = {}   # Shares je Miner-Thread (zählen ab Miner-Start, EarnWatch summiert sie dauerhaft auf)
-        groups: dict[str, dict] = {}
-        for m in miners[:200]:
-            name = str(m.get("identifier") or m.get("software") or "Miner")[:24]
-            acc, rej = int(_num_or0(m.get("accepted"))), int(_num_or0(m.get("rejected")))
-            key = f"{name}|{str(m.get('threadid') or '')[:16]}|{str(m.get('software') or '')[:20]}"
-            key = key[:64]
-            if key in shares:          # mehrere Geräte mit gleichem Namen/Thread (z. B. ESP32-Rack): zusammenzählen
-                dup.add(key)
-            shares[key] = shares.get(key, 0) + acc
-            g = groups.setdefault(name, {"name": name, "hashrate": 0.0, "accepted": 0, "rejected": 0, "threads": 0})
-            g["hashrate"] += float(m.get("hashrate") or 0)
-            g["accepted"] += acc
-            g["rejected"] += rej
-            g["threads"] += 1
-        rigs = sorted(groups.values(), key=lambda g: -g["hashrate"])[:24]
-        acc_now = sum(g["accepted"] for g in rigs)
-        rej_now = sum(g["rejected"] for g in rigs)
-        return Result("duinocoin", round(float(bal), 6), price_usd=price,
-                      info={"miner": len(miners), "hashrate": hashrate, "rigs": rigs,
-                            "geraete": len(rigs), "online": len(rigs),
-                            "acc_now": acc_now, "rej_now": rej_now, "shares_raw": shares,
-                            "shares_dup": sorted(dup)[:200]})
+        net = _duco_net
+        if time.time() - net["ts"] > (DUCO_NET_EVERY if live else 30):
+            net["ts"] = time.time()
+            try:
+                st, raw, _ = _request(op, f"{DUCO_API}/api.json", timeout=10 if live else TIMEOUT)
+                api = _json(raw) if st == 200 else None
+                if isinstance(api, dict):
+                    net.update(price=_num_or0(api.get("Duco price")) or None, netz=duco.network(api) or net["netz"])
+            except CollectError:
+                pass
+        info = duco.info(res)
+        if net["netz"]:
+            info["netz"] = net["netz"]
+        info["buchungen"] = duco.bookings(res.get("transactions"), user)   # hebt main.py auf, siehe duco.remember
+        return Result("duinocoin", round(float(bal), 6), price_usd=net["price"], info=info)
     except CollectError as e:
         return Result("duinocoin", None, str(e))
 
