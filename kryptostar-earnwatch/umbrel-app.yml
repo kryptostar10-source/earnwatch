@@ -4,7 +4,7 @@ name: EarnWatch
 tagline: All your passive income apps in one secure dashboard
 icon: https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/umbrel/icon.svg
 category: finance
-version: "1.20.6"
+version: "1.20.7"
 port: 3925
 path: ""
 dependencies: []
@@ -35,5 +35,6 @@ gallery:
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-desktop.jpg
   - https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/docs/screenshots/earnwatch-iphone.jpg
 releaseNotes: >-
-  12 platforms no longer need manual balances: Wipter, URnetwork, eBesucher, Sia, Teneo, Helium, Nodle, Sentinel, Flux, Golem,
-  io.net and Nosana can now be read automatically. Open the platform and enter your login or wallet address.
+  New page for Duino-Coin: tap the banner to see all your miners on a circuit board, with a balance that counts on with every
+  accepted share. It shows which miner is missing, your earnings compared with the period before, yield per miner, a calendar,
+  your transfers and figures for the whole network.

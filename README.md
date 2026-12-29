@@ -337,8 +337,8 @@ the private key or the recovery phrase – EarnWatch does not need them.
 - **By hand** (ProxyLite, UpRock, Titan …): enter the balance yourself on the dashboard or on the page of the platform.
   For platforms in dollars you can also type an amount in euros if you add **€**. This also works for platforms such as
   Wipter or Helium as long as you have not saved a login there.
-- **Duino-Coin** only needs your **username** – balances are public. EarnWatch also shows your miners
-  (e.g. ESP32) with their hash rate.
+- **Duino-Coin** only needs your **username** – balances are public. Your miners (e.g. ESP32) have
+  [a page of their own](#duino-coin).
 </details>
 
 <details>
@@ -383,6 +383,19 @@ next 30 days, what is left after electricity, and when the next payouts are due.
 Clore.ai. If nothing is running they disappear by themselves after two hours (rented GPUs after two days).
 
 <img src="docs/screenshots/earnwatch-prognose.jpg" alt="Cards: forecast, electricity, crypto mining and GPU" width="820">
+
+### Duino-Coin
+
+Tapping the Duino-Coin banner opens a page of its own. Every miner sits on a circuit board there. With each accepted share its
+lamp lights up, a spark runs along the trace to the chip, and the balance counts on. If a miner stops reporting, the page says so
+at the very top and outlines its board in red.
+
+<img src="docs/screenshots/earnwatch-duino-coin.jpg" alt="Duino-Coin page: circuit board with seven ESP32 and a processor, the chip with the balance in the middle" width="100%">
+
+Below you find your earnings compared with the period before (up to the same time of day), every miner with hash rate, shares, ping
+and yield, the course of your balance, a calendar, your transfers, and figures for the whole Duino-Coin network. Transfers count
+neither as earnings nor as a loss. **Yield** (Ertrag) means: Duino-Coin pays a little less for every additional miner of the same
+kind, the first one gets 100 %. While the page is open, EarnWatch asks every five seconds.
 
 ---
 
@@ -739,13 +752,14 @@ earnwatch/
 ├── umbrel-app-store.yml  # Umbrel community app store
 ├── kryptostar-earnwatch/ # the Umbrel app (manifest + compose)
 ├── docs/screenshots/     # images in this guide
-├── tests/                # checks the agents on real Windows and Linux, and the login (runs on GitHub)
+├── tests/                # checks agents, login, fetching and the Duino-Coin page (runs on GitHub)
 └── app/earnwatch/        # Python app (Starlette)
     ├── main.py           # pages, login, security, scheduler
     ├── collectors.py, services.py   # fetching the platforms
     ├── fetch.py, prices.py          # secure connections, coin prices
     ├── stats.py, forecast.py        # earnings, forecast
     ├── mining.py, charts.py
+    ├── duco.py, ducoview.py         # Duino-Coin: counting miners and shares, drawing the board
     ├── webauthn.py       # Face ID / passkey
     ├── notify.py, events.py
     └── templates/ static/

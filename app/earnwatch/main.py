@@ -32,9 +32,9 @@ from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 from markupsafe import Markup
 
-from . import (achievements, agents, auth, backup, icons, lockdown, mining, mirror, prices, wallpaper, webauthn, charts, config, db, events, fx,
+from . import (achievements, agents, auth, backup, duco, ducoview, icons, lockdown, mining, mirror, prices, wallpaper, webauthn, charts, config, db, events, fx,
                notify, services, stats, totp, walls)
-from .collectors import CATEGORIES, CATEGORY_TEXT, PLATFORMS
+from .collectors import CATEGORIES, CATEGORY_TEXT, PLATFORMS, collect_duinocoin
 from .services import SERVICES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -254,7 +254,7 @@ def render(request: Request, name: str, ctx: dict | None = None, status: int = 2
     ctx["theme"] = theme if theme in ("auto", "dark", "light") else "auto"
     ctx["ui_style"] = ui_style if ui_style in ("glass", "nothing", "frost", "peach", "folio", "desktop") else "glass"
     ctx["wall"], ctx["wb"] = current_wall(bool(ctx["user"])) if ctx["ui_style"] in walls.STYLES else ("std", None)
-    if ctx["user"] and name in ("dashboard.html", "platform.html"):
+    if ctx["user"] and name in ("dashboard.html", "platform.html", "duinocoin.html"):
         running = _collect_lock.locked() or any(not t.done() for t in _bg_tasks)
         waiting = request.session.get("await_collect")
         if running and waiting:
@@ -352,121 +352,6 @@ def forbidden():
 # --------------------------------------------------------------------------
 # Abruf-Logik
 # --------------------------------------------------------------------------
-_duco_count_lock = __import__("threading").Lock()
-
-
-def _count_duco_shares(info: dict) -> None:
-    with _duco_count_lock:
-        _count_duco_shares_locked(info)
-
-
-DUCO_GONE_AFTER = 3600     # Miner so lange (und bei mind. 2 Abrufen) nicht gemeldet → gilt als gelöscht, Zähler weg
-
-
-def _count_duco_shares_locked(info: dict) -> None:
-    """Duino-Coin zählt Shares nur ab Verbindung des Miners (bei jeder neuen Verbindung wieder ab 0). EarnWatch merkt
-    sich den letzten Stand je Miner-Thread und addiert nur, was dazugekommen ist – so entstehen dauerhafte Summen,
-    gesamt und je Miner. Ein Miner, der länger als DUCO_GONE_AFTER fehlt (gelöscht), oder ein neuer Name startet bei 0.
-    Ergebnis steht in info["shares"] und in info["rigs"][…]["s_today" / "s_total" / "s_since"]."""
-    raw = info.pop("shares_raw", {}) or {}
-    dup = set(info.pop("shares_dup", []) or [])
-    try:
-        st = json.loads(db.get_setting("duco_shares", "{}"))
-    except ValueError:
-        st = {}
-    now = time.time()
-    last = st.get("last") or {}
-    days = st.get("days") or {}
-    rc = st.get("rigs") or {}                       # Zähler je Miner-Name
-    today = time.strftime("%Y-%m-%d")
-    new = 0
-    per_rig: dict[str, int] = {}
-    for k, acc in raw.items():
-        prev = last.get(k)
-        if prev is None:
-            d = acc if last else 0                  # neue Verbindung zählt ab 0; allererster Abruf: nur merken
-        elif acc >= prev:
-            d = acc - prev
-        elif k in dup:
-            d = 0                                    # Summe mehrerer Geräte fiel: eins verband neu – nicht doppelt zählen
-        else:
-            d = acc                                  # neu verbunden/gestartet: Zähler fing wieder bei 0 an
-        new += d
-        name = k.split("|", 1)[0]
-        per_rig[name] = per_rig.get(name, 0) + d
-    seen = {r.get("name") for r in info.get("rigs") or []}
-    if "rigs" not in st:
-        # Erster Abruf mit Zählern je Miner (neu installiert oder Update): mit dem Stand starten, den Duino-Coin
-        # gerade kennt (Shares seit Verbindung) – statt bei 0. Danach zählt EarnWatch nur noch dazu.
-        start: dict[str, int] = {}
-        for k, acc in raw.items():
-            start[k.split("|", 1)[0]] = start.get(k.split("|", 1)[0], 0) + int(acc)
-        rc = {n: {"total": start.get(n, 0), "day": today, "today": start.get(n, 0), "since": today} for n in seen if n}
-        per_rig = {}
-        if not last:                                 # ganz neu: auch die große Summe damit beginnen
-            new = sum(start.values())
-    for name in list(rc):                            # verschwundene Miner: nach Wartezeit vergessen
-        c = rc[name]
-        if name in seen:
-            c.pop("miss", None)
-            continue
-        miss = c.setdefault("miss", [now, 0])
-        miss[1] += 1
-        if miss[1] >= 2 and now - miss[0] >= DUCO_GONE_AFTER:
-            del rc[name]
-    for name in seen:
-        if not name:
-            continue
-        c = rc.setdefault(name, {"total": 0, "day": today, "today": 0, "since": today})
-        if c.get("day") != today:
-            c["day"], c["today"] = today, 0
-        add = per_rig.get(name, 0)
-        c["today"] += add
-        c["total"] += add
-    rc = dict(list(rc.items())[-48:])
-    days[today] = days.get(today, 0) + new
-    days = {d: days[d] for d in sorted(days)[-60:]}
-    total = int(st.get("total", 0)) + new
-    since = st.get("since") or today
-    db.set_setting("duco_shares", json.dumps({"last": raw, "days": days, "total": total, "since": since, "rigs": rc}))
-    for r in info.get("rigs") or []:
-        c = rc.get(r.get("name")) or {}
-        r["s_today"] = c.get("today", 0) if c.get("day") == today else 0
-        r["s_total"] = c.get("total", 0)
-        r["s_since"] = c.get("since", today)
-    week = sum(v for d, v in days.items() if d >= time.strftime("%Y-%m-%d", time.localtime(time.time() - 6 * 86400)))
-    info["shares"] = {"today": days.get(today, 0), "week": week, "total": total, "since": since,
-                      "days": [[d, days.get(d, 0)] for d in
-                               (time.strftime("%Y-%m-%d", time.localtime(time.time() - i * 86400)) for i in range(13, -1, -1))]}
-
-
-def _reset_duco_rig(name: str) -> bool:
-    """Zähler eines Miners auf 0 setzen (Knopf auf der Duino-Coin-Seite)."""
-    with _duco_count_lock:
-        try:
-            st = json.loads(db.get_setting("duco_shares", "{}"))
-        except ValueError:
-            return False
-        rc = st.get("rigs") or {}
-        if name not in rc:
-            return False
-        today = time.strftime("%Y-%m-%d")
-        rc[name] = {"total": 0, "day": today, "today": 0, "since": today}
-        st["rigs"] = rc
-        db.set_setting("duco_shares", json.dumps(st))
-        try:
-            info = json.loads(db.get_setting("info_duinocoin", "{}"))
-            for r in info.get("rigs") or []:
-                if r.get("name") == name:
-                    r["s_today"], r["s_total"], r["s_since"] = 0, 0, today
-            db.set_setting("info_duinocoin", json.dumps(info))
-        except ValueError:
-            pass
-        _duco_live["data"] = None
-        _duco_live["ts"] = 0.0
-        return True
-
-
 async def duco_reset(request: Request):
     if not current_user(request):
         return redirect("/login")
@@ -474,8 +359,25 @@ async def duco_reset(request: Request):
     if form is None:
         return forbidden()
     name = str(form.get("rig", ""))[:24]
-    if name and await run_in_threadpool(_reset_duco_rig, name):
+    if name and await run_in_threadpool(duco.reset, name):
+        _duco_live.update(ts=0.0, data=None)
         flash(request, f"Zähler von „{name}“ steht wieder auf 0.", "ok")
+    else:
+        flash(request, "Miner nicht gefunden.", "warn")
+    return redirect("/p/duinocoin")
+
+
+async def duco_forget(request: Request):
+    """Miner, den es nicht mehr gibt, von der Duino-Coin-Seite nehmen."""
+    if not current_user(request):
+        return redirect("/login")
+    form = await checked_form(request)
+    if form is None:
+        return forbidden()
+    name = str(form.get("rig", ""))[:24]
+    if not db.is_mirror() and name and await run_in_threadpool(duco.forget, name):
+        _duco_live.update(ts=0.0, data=None)
+        flash(request, f"„{name}“ wird nicht mehr vermisst. Meldet er sich wieder, ist er sofort wieder da.", "ok")
     else:
         flash(request, "Miner nicht gefunden.", "warn")
     return redirect("/p/duinocoin")
@@ -537,7 +439,8 @@ async def collect_all(only: str | None = None) -> list:
                     if res.price_usd:
                         db.set_setting(f"price_{res.platform}", str(res.price_usd))
                     if res.platform == "duinocoin":
-                        _count_duco_shares(res.info)
+                        duco.remember(res.info.pop("buchungen", []))
+                        duco.count(res.info)
                     _save_info(res.platform, res.info)
                     if res.new_creds:
                         db.save_credentials(res.platform, res.new_creds)
@@ -917,7 +820,7 @@ async def dashboard(request: Request):
     })
 
 
-OWN_POOL_CARD = ("duinocoin", "digibyte", "unmineable")   # haben auf ihrer Seite eigene, ausführlichere Karten
+OWN_POOL_CARD = ("digibyte", "unmineable")   # haben auf ihrer Seite eigene, ausführlichere Karten
 
 
 async def platform_page(request: Request):
@@ -942,13 +845,15 @@ async def platform_page(request: Request):
         period = "week"
     det = stats.platform_detail(pf, view, period)
     p = det["p"]
+    others = [(k, v["name"], v["short"]) for k, v in PLATFORMS.items() if k in shown]
+    if pf == "duinocoin" and p["configured"] and det["since"] is not None:   # hat eine eigene Seite
+        return render(request, "duinocoin.html", {
+            "user": user, "p": p, "view": view, "period": period, "others": others, "d": ducoview.context(det, view, _duco_live["data"])})
     return render(request, "platform.html", {
         "user": user, "x": det, "p": p, "view": view, "period": period, "meta": PLATFORMS[pf],
         "byhand": services.by_hand(PLATFORMS[pf]) if "hand" in PLATFORMS[pf] and pf not in db.configured_platforms() else None,
         "fresh": det["since"] is None and not (p["run"] and p["run"]["ok"]), "month_name": MONTHS[dt.datetime.now(stats.TZ).month - 1],
         "bars_svg": charts.platform_bars(det["bars"], p["color"], p["unit"], det["avg"]),
-        "shares_svg": charts.count_bars(p["info"].get("shares", {}).get("days", []), "#f59e0b")
-                      if pf == "duinocoin" and p["configured"] else None,
         "area_svg": charts.balance_area(det["balance"], p["color"], p["unit"], height=450, daily=det["daily90"]),
         "wd_svg": charts.weekday_bars(det["weekday"], p["color"], p["unit"]),
         "heat_svg": charts.heatmap(det["heat"], p["unit"]),
@@ -956,7 +861,7 @@ async def platform_page(request: Request):
                       if p["configured"] and (p["info"].get("rigs") or pf in OWN_POOL_CARD) else None,
         "own_pool": pf in OWN_POOL_CARD, "host": urlparse(PLATFORMS[pf]["dashboard"]).hostname,
         "hash_svg": charts.hash_spark(p["info"].get("hist", [])) if pf == "digibyte" and p["configured"] else None,
-        "others": [(k, v["name"], v["short"]) for k, v in PLATFORMS.items() if k in shown],
+        "others": others,
     })
 
 
@@ -1884,30 +1789,26 @@ async def api_pcs(request: Request):
 # Live-Shares (Duino-Coin): die Seite fragt jede Sekunde, EarnWatch fragt Duino-Coin höchstens alle 5 s
 # (für alle offenen Seiten zusammen) – sonst sperrt der Duino-Server die IP wegen zu vieler Anfragen.
 DUCO_LIVE_MIN = 5.0
-_duco_live = {"ts": 0.0, "data": None}
+_duco_live: dict = {"ts": 0.0, "data": None}
 _duco_live_lock = asyncio.Lock()
 
 
-def _fmt_int(n) -> str:
-    return f"{int(n or 0):,}".replace(",", ".")
+def _duco_fetch() -> dict | None:
+    """Ein Live-Abruf: zählen, merken und die Antwort für die offenen Seiten bauen."""
+    creds = db.load_credentials("duinocoin")
+    if not creds or not creds.get("username"):
+        return None
+    res = collect_duinocoin(creds, live=True)
+    if not res.ok or not (math.isfinite(res.balance) and 0 <= res.balance < 1e12):
+        return None
+    duco.remember(res.info.pop("buchungen", []))
+    duco.count(res.info)
+    _save_info("duinocoin", res.info)
+    return ducoview.live(res.info, res.balance, int(time.time()), res.price_usd or _duco_price())
 
 
-def _duco_live_payload(info: dict, balance) -> dict:
-    sh = info.get("shares") or {}
-    acc, rej = int(info.get("acc_now") or 0), int(info.get("rej_now") or 0)
-    rate = (100.0 * acc / (acc + rej)) if acc + rej else None
-    rigs = [{"name": str(r.get("name", ""))[:24], "threads": int(r.get("threads") or 1),
-             "hr": charts.hashfmt(r.get("hashrate")), "acc": _fmt_int(r.get("accepted")),
-             "today": _fmt_int(r.get("s_today")), "total": _fmt_int(r.get("s_total")),
-             "rej": _fmt_int(r.get("rejected")), "bad": bool(r.get("rejected"))} for r in (info.get("rigs") or [])[:24]]
-    rl = info.get("rigs") or []
-    return {"rtoday": _fmt_int(sum(int(r.get("s_today") or 0) for r in rl)),
-            "rtotal": _fmt_int(sum(int(r.get("s_total") or 0) for r in rl)),
-            "today": _fmt_int(sh.get("today")), "week": _fmt_int(sh.get("week")), "total": _fmt_int(sh.get("total")),
-            "acc": _fmt_int(acc), "rej": _fmt_int(rej), "rej_bad": rej > 0,
-            "rate": None if rate is None else f"{rate:.1f}".replace(".", ","), "rate_ok": rate is None or rate >= 95,
-            "hr": charts.hashfmt(info.get("hashrate")), "miner": int(info.get("miner") or 0), "rigs": rigs,
-            "balance": None if balance is None else f"{balance:.2f} DUCO", "ts": int(time.time())}
+def _duco_price() -> float | None:
+    return stats.usd_factor(PLATFORMS["duinocoin"], db.get_setting("price_duinocoin", ""))
 
 
 async def api_duco(request: Request):
@@ -1921,25 +1822,18 @@ async def api_duco(request: Request):
     if time.time() - _duco_live["ts"] >= DUCO_LIVE_MIN and not db.is_mirror() and not _duco_live_lock.locked():
         async with _duco_live_lock:
             _duco_live["ts"] = time.time()          # auch bei Fehlern erst in 5 s wieder fragen
-            creds = db.load_credentials("duinocoin")
-            if creds and creds.get("username"):
-                try:
-                    res = await run_in_threadpool(PLATFORMS["duinocoin"]["collect"], creds)
-                except Exception:
-                    log.error("Duino-Coin: unerwarteter Fehler im Live-Abruf")
-                    res = None
-                if res is not None and res.ok:
-                    await run_in_threadpool(_count_duco_shares, res.info)
-                    _save_info("duinocoin", res.info)
-                    _duco_live["data"] = _duco_live_payload(res.info, res.balance)
+            try:
+                data = await run_in_threadpool(_duco_fetch)
+            except Exception:
+                log.error("Duino-Coin: unerwarteter Fehler im Live-Abruf")
+                data = None
+            _duco_live["data"] = data or _duco_live["data"]
     if _duco_live["data"] is None:     # noch kein Live-Abruf geklappt: letzter gespeicherter Stand
-        try:
-            info = json.loads(db.get_setting("info_duinocoin", "{}"))
-        except ValueError:
-            info = {}
+        info = _json_setting("info_duinocoin")
         if not info:
             return JSONResponse({"error": "none"}, status_code=404, headers=hdr)
-        return JSONResponse(_duco_live_payload(info, None), headers=hdr)
+        last = int(db.get_setting("last_collect_ts", "0") or 0)
+        return JSONResponse(await run_in_threadpool(ducoview.live, info, None, last, None), headers=hdr)
     return JSONResponse(_duco_live["data"], headers=hdr)
 
 
@@ -2004,6 +1898,7 @@ routes = [
     Route("/passkey/{step:str}", passkey_api, methods=["POST"]),
     Route("/collect", collect_now, methods=["POST"]),
     Route("/duco/reset", duco_reset, methods=["POST"]),
+    Route("/duco/forget", duco_forget, methods=["POST"]),
     Route("/settings", settings_page),
     Route("/hintergrund", gallery_page),
     Route("/settings/wallpaper", wallpaper_save, methods=["POST"]),
