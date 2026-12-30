@@ -1,8 +1,10 @@
-# Baut die Desktop-App (Windows + Mac) und legt sie als GitHub-Release „EarnWatch Desktop vX.Y.Z“ ab.
+# Baut die Desktop-App (Windows, Mac, .deb für Raye Linux/Ubuntu) und legt sie als GitHub-Release „EarnWatch Desktop vX.Y.Z“ ab.
 name: Desktop-App
 on:
   push:
     branches: [main]
+    paths: ["desktop/**", ".github/workflows/desktop.yml"]
+  pull_request:          # nur das Linux-Paket bauen und testen, nichts veröffentlichen
     paths: ["desktop/**", ".github/workflows/desktop.yml"]
   workflow_dispatch:
 
@@ -14,7 +16,72 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  linux:
+    name: Linux-Paket bauen (.deb)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1   # stable
+      - name: Bibliotheken
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev
+      - name: Paket bauen
+        working-directory: desktop
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx tauri build --bundles deb
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a   # v7.0.1
+        with:
+          name: deb
+          path: desktop/src-tauri/target/release/bundle/deb/EarnWatch_*_amd64.deb
+          if-no-files-found: error
+
+  linux-test:
+    name: Linux-Paket testen (Ubuntu 26.04, Basis von Raye Linux)
+    needs: linux
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    permissions:
+      contents: read
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c   # v8.0.1
+        with:
+          name: deb
+          path: dl
+      - name: Installieren
+        run: |
+          apt-get update
+          apt-get install -y ./dl/EarnWatch_*_amd64.deb xvfb xauth xdotool dbus-x11
+      - name: Starten – kommt das Fenster?
+        run: |
+          useradd -m probe
+          cat > /tmp/probe.sh <<'PROBE'
+          cd
+          earnwatch-desktop & p=$!
+          for _ in $(seq 30); do
+            sleep 1
+            kill -0 $p || { echo "EarnWatch hat sich beendet"; exit 1; }
+            if xdotool search --onlyvisible --name '^EarnWatch$'; then
+              sleep 5
+              kill -0 $p && echo "Fenster ist offen" && exit 0
+              exit 1
+            fi
+          done
+          echo "Kein Fenster nach 30 Sekunden"; exit 1
+          PROBE
+          su probe -c 'WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 xvfb-run -a -s "-screen 0 1366x850x24" dbus-run-session bash /tmp/probe.sh'
+
   build:
+    # Legt das Release an – nie aus einem Pull Request
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     strategy:
       fail-fast: false
       matrix:
@@ -47,11 +114,12 @@ jobs:
           tagName: desktop-v__VERSION__
           releaseName: EarnWatch Desktop v__VERSION__
           releaseBody: |
-            **EarnWatch als Programm für Windows und Mac** – öffnet dein eigenes EarnWatch in einem eigenen Fenster.
+            **EarnWatch als Programm für Windows, Mac und Raye Linux** – öffnet dein eigenes EarnWatch in einem eigenen Fenster.
 
             **Ohne Warnmeldung installieren / aktualisieren (empfohlen):**
             - Mac (Terminal): `curl -fsSL https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/desktop/install-mac.sh | bash`
             - Windows (PowerShell): `irm https://raw.githubusercontent.com/kryptostar10-source/earnwatch/main/desktop/install-windows.ps1 | iex`
+            - Raye Linux und Ubuntu: `EarnWatch_…_amd64.deb` unten laden und doppelklicken, oder im Download-Ordner `sudo apt install ./EarnWatch_*_amd64.deb`
 
             Oder die Dateien unten direkt laden (`…_x64-setup.exe` für Windows, `…_universal.dmg` für Mac) – dann warnt das System beim ersten Öffnen einmal (Hinweise in der README).
           releaseDraft: false
@@ -60,10 +128,20 @@ jobs:
 
   # Prüfsummen für die Installations-Skripte (install-mac.sh / install-windows.ps1)
   checksums:
-    needs: build
+    needs: [build, linux-test]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c   # v8.0.1
+        with:
+          name: deb
+          path: deb
+      - name: Linux-Paket ans Release hängen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          V=$(jq -r .version desktop/src-tauri/tauri.conf.json)
+          gh release upload "desktop-v$V" deb/EarnWatch_*_amd64.deb --clobber
       - name: SHA256SUMS.txt erzeugen und anhängen
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
