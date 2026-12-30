@@ -248,6 +248,11 @@ async fn set_server(app: AppHandle, webview: Webview, url: String) -> Result<(),
 }
 
 fn main() {
+    // Linux mit NVIDIA-Treiber: der schnelle Zeichenweg von WebKitGTK zeigt dort oft nur ein leeres Fenster
+    #[cfg(target_os = "linux")]
+    if Path::new("/proc/driver/nvidia/version").exists() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
     tauri::Builder::default()
         // Zweiter Start: vorhandenes Fenster nach vorne holen statt ein zweites zu öffnen
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {

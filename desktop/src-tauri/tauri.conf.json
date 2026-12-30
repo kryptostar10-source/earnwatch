@@ -13,9 +13,11 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "dmg", "app"],
+    "targets": ["nsis", "dmg", "app", "deb"],
     "category": "Finance",
     "shortDescription": "EarnWatch Desktop",
+    "longDescription": "Oeffnet dein eigenes EarnWatch in einem eigenen Fenster.",
+    "homepage": "https://github.com/kryptostar10-source/earnwatch",
     "copyright": "kryptostar10",
     "icon": [
       "icons/32x32.png",
@@ -25,6 +27,9 @@
       "icons/icon.ico"
     ],
     "macOS": { "signingIdentity": "-", "minimumSystemVersion": "10.15" },
+    "linux": {
+      "deb": { "section": "net", "priority": "optional" }
+    },
     "windows": {
       "nsis": { "installMode": "currentUser", "languages": ["German", "English"], "displayLanguageSelector": false }
     }
